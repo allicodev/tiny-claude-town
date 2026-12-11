@@ -5,14 +5,17 @@
 export type Settings = {
   /** Show the frames-per-second readout in the corner of the village. */
   showFps: boolean;
+  /** Show how much memory the app is using, beside the frame rate. */
+  showMemory: boolean;
 };
 
 const KEY = "village-settings";
-const DEFAULTS: Settings = { showFps: true };
+const DEFAULTS: Settings = { showFps: true, showMemory: true };
 
 /** One line of the settings window: a switch for an on-or-off setting. */
-const ROWS: { key: keyof Settings; label: string; note: string }[] = [
-  { key: "showFps", label: "Show FPS", note: "How many frames are drawn each second, in the top right corner" },
+const ROWS: { key: keyof Settings; label: string }[] = [
+  { key: "showFps", label: "Show FPS" },
+  { key: "showMemory", label: "Show memory" },
 ];
 
 function load(): Settings {
@@ -77,7 +80,6 @@ export function openSettings() {
 
   for (const row of ROWS) {
     const line = el("label", "settings-row");
-    line.title = row.note;
     const toggle = el("button", "settings-switch");
     toggle.type = "button";
     toggle.setAttribute("role", "switch");
@@ -91,9 +93,7 @@ export function openSettings() {
       show();
     });
     show();
-    const words = el("span", "settings-words");
-    words.append(el("span", "settings-label", row.label), el("span", "profile-note", row.note));
-    line.append(words, toggle);
+    line.append(el("span", "settings-label", row.label), toggle);
     body.append(line);
   }
 

@@ -573,6 +573,68 @@ fn session_stats(project: String, session: String) -> Result<SessionStats, Strin
     count_session(&projects_dir()?.join(&project).join(format!("{session}.jsonl")))
 }
 
+/// How much memory the app is using, in bytes: this process plus the WebKit
+/// helper processes that draw and run the window. The figure is the one
+/// Activity Monitor shows as "Memory". The programs running in the app's
+/// terminals are not counted. None where it cannot be measured.
+#[cfg(target_os = "macos")]
+#[tauri::command(async)]
+fn app_memory() -> Option<u64> {
+    use std::os::raw::{c_int, c_void};
+
+    /// rusage_info_v0: a uuid, then ten counters; the eighth is the footprint.
+    #[repr(C)]
+    struct Usage {
+        uuid: [u8; 16],
+        counters: [u64; 10],
+    }
+    const FOOTPRINT: usize = 7;
+
+    extern "C" {
+        fn proc_listallpids(buffer: *mut c_void, size: c_int) -> c_int;
+        fn proc_name(pid: c_int, buffer: *mut c_void, size: u32) -> c_int;
+        fn proc_pid_rusage(pid: c_int, flavor: c_int, buffer: *mut c_void) -> c_int;
+        /// The app a process is counted under, as Activity Monitor groups them.
+        fn responsibility_get_pid_responsible_for_pid(pid: c_int) -> c_int;
+    }
+
+    let footprint = |pid: c_int| -> Option<u64> {
+        let mut usage = Usage { uuid: [0; 16], counters: [0; 10] };
+        // Safety: the buffer is a whole rusage_info_v0, which flavor 0 fills.
+        let ok = unsafe { proc_pid_rusage(pid, 0, &mut usage as *mut Usage as *mut c_void) } == 0;
+        ok.then_some(usage.counters[FOOTPRINT])
+    };
+
+    let me = std::process::id() as c_int;
+    let mut total = footprint(me)?;
+    // Safety: every call is given a buffer and that buffer's true size.
+    unsafe {
+        // The helpers are started by the system, not by us, so they are found
+        // by who answers for them: the same app that answers for this process.
+        let owner = responsibility_get_pid_responsible_for_pid(me);
+        let mut pids = vec![0 as c_int; 8192];
+        let bytes = (pids.len() * std::mem::size_of::<c_int>()) as c_int;
+        let found = proc_listallpids(pids.as_mut_ptr() as *mut c_void, bytes);
+        for &pid in pids.iter().take(found.max(0) as usize) {
+            if pid == me || pid <= 0 || responsibility_get_pid_responsible_for_pid(pid) != owner {
+                continue;
+            }
+            let mut name = [0u8; 64];
+            let len = proc_name(pid, name.as_mut_ptr() as *mut c_void, name.len() as u32);
+            if len > 0 && name[..len as usize].starts_with(b"com.apple.WebKit") {
+                total += footprint(pid).unwrap_or(0);
+            }
+        }
+    }
+    Some(total)
+}
+
+#[cfg(not(target_os = "macos"))]
+#[tauri::command(async)]
+fn app_memory() -> Option<u64> {
+    None
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let pid = std::process::id();
@@ -605,7 +667,8 @@ pub fn run() {
             list_projects,
             list_sessions,
             village_seed,
-            session_stats
+            session_stats,
+            app_memory
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

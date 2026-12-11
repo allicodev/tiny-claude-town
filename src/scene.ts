@@ -3,6 +3,7 @@
 // and every picture comes from sprites.ts.
 
 import { findPath } from "./pathfind.ts";
+import { appMemory } from "./memory.ts";
 import { onSettings, openSettings } from "./settings.ts";
 import { buildSprites, characterFor, drawPart, drawSprite, loadOverrides, sprite, WINDOWS } from "./sprites.ts";
 import { clamp, hash } from "./util.ts";
@@ -213,6 +214,9 @@ export class Scene {
   private lastGrow = 0;
   /** A small readout of frames drawn per second, in the top right corner. */
   readonly fps = Object.assign(document.createElement("span"), { className: "scene-fps", textContent: "– fps" });
+  /** How much memory the app is using, shown beside the frame rate. */
+  private memory = Object.assign(document.createElement("span"), { className: "scene-fps", textContent: "– MB", title: "Memory the app is using" });
+  private memoryTimer = 0;
   private frames = 0;
   private fpsSince = 0;
   private view = { w: 1, h: 1, dpr: 1 };
@@ -1008,8 +1012,25 @@ export class Scene {
     this.followButton.setAttribute("aria-pressed", String(this.follow));
   }
 
+  /** Show the memory readout and keep it fresh, or hide it and stop asking. */
+  private watchMemory(show: boolean) {
+    this.memory.hidden = !show;
+    window.clearInterval(this.memoryTimer);
+    this.memoryTimer = 0;
+    if (!show) return;
+    const read = async () => {
+      const bytes = await appMemory();
+      this.memory.textContent = bytes === null ? "– MB" : `${Math.round(bytes / 1048576)} MB`;
+    };
+    void read();
+    this.memoryTimer = window.setInterval(read, 2000);
+  }
+
   private buildUi(host: HTMLElement) {
-    host.append(this.fps);
+    const stats = document.createElement("div");
+    stats.className = "scene-stats";
+    stats.append(this.memory, this.fps);
+    host.append(stats);
     const zoom = document.createElement("div");
     zoom.className = "scene-zoom";
     const button = (label: string, title: string, action: () => void) => {
@@ -1043,7 +1064,10 @@ export class Scene {
     }
     cogPen.clearRect(4, 4, 3, 3);
     settingsButton.append(cog);
-    onSettings((s) => (this.fps.hidden = !s.showFps));
+    onSettings((s) => {
+      this.fps.hidden = !s.showFps;
+      this.watchMemory(s.showMemory);
+    });
     zoom.append(
       this.clockButton,
       button("+", "Zoom in", () => this.zoomCentre(1.5)),

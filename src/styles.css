@@ -1792,6 +1792,23 @@ body.right-hidden #grip-right {
   image-rendering: pixelated;
 }
 
+/* The readouts in the top right corner: memory, then frame rate. */
+.scene-stats {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  display: flex;
+  gap: 10px;
+}
+
+body.right-hidden .scene-stats {
+  right: 46px;
+}
+
+.scene-stats .scene-fps {
+  position: static;
+}
+
 .scene-fps[hidden] {
   display: none;
 }
@@ -1820,12 +1837,6 @@ body.right-hidden #grip-right {
   justify-content: space-between;
   gap: 16px;
   cursor: pointer;
-}
-
-.settings-words {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
 }
 
 .settings-switch {

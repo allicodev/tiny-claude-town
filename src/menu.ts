@@ -1,8 +1,10 @@
-// The first screen: pick a project, and its village is built from the
-// project's sessions. A small bar over the village leads back here.
+// The project list, reached from the title screen: pick a project, and its
+// village is built from the project's sessions. A small bar over the village
+// leads back here, and a button here leads back to the title.
 
 import { pixelPicture, showSessions } from "./panel.ts";
 import { openProfile } from "./profile.ts";
+import { offerTutorial } from "./tutorial.ts";
 import type { Scene } from "./scene.ts";
 import {
   formatAgo, formatBytes, IN_APP, listProjects, listSessions, pathSeed, projectName, RANKS, savedSeed,
@@ -25,7 +27,8 @@ export function startMenu(
     counts: () => Map<string, { open: number; running: number }>;
     onChange: () => void;
   },
-) {
+  toTitle: () => void,
+): { show: () => void } {
   const onVillage = terminals.setVillage;
   const menu = el("div", "menu");
   const panel = el("div", "menu-panel");
@@ -33,6 +36,14 @@ export function startMenu(
   const note = el("p", "menu-note");
   const heading = el("h1", "menu-title", "Choose a project");
   heading.prepend(pixelPicture("campfire", 2));
+  const home = el("button", "menu-back", "← Title");
+  home.title = "Back to the title screen";
+  home.addEventListener("click", () => {
+    menu.hidden = true;
+    toTitle();
+  });
+  heading.append(home);
+  menu.hidden = true;
   panel.append(
     heading,
     el("p", "menu-sub", "Each session in the project becomes a villager with a place of its own: a house, a farm, livestock or a lake. The place grows as the session gains history."),
@@ -137,6 +148,7 @@ export function startMenu(
         (hidden ? ` · ${hidden} older not shown` : "");
       menu.hidden = true;
       bar.hidden = false;
+      offerTutorial(scene);
     } catch (e) {
       note.textContent = `Could not read that project: ${e}`;
     }
@@ -181,5 +193,10 @@ export function startMenu(
     onVillage(null, []);
     void load();
   });
-  void load();
+  return {
+    show: () => {
+      menu.hidden = false;
+      void load();
+    },
+  };
 }

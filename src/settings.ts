@@ -7,16 +7,27 @@ export type Settings = {
   showFps: boolean;
   /** Show how much memory the app is using, beside the frame rate. */
   showMemory: boolean;
+  /** Run the tutorial each time a project opens. */
+  showTutorial: boolean;
 };
 
 const KEY = "village-settings";
-const DEFAULTS: Settings = { showFps: true, showMemory: true };
+const DEFAULTS: Settings = { showFps: true, showMemory: true, showTutorial: true };
 
 /** One line of the settings window: a switch for an on-or-off setting. */
 const ROWS: { key: keyof Settings; label: string }[] = [
   { key: "showFps", label: "Show FPS" },
   { key: "showMemory", label: "Show memory" },
+  { key: "showTutorial", label: "Show tutorial when a project opens" },
 ];
+
+/** Lines that do something once, not switch something: a name and a button. */
+const actions: { label: string; button: string; run: () => void }[] = [];
+
+/** Add a line with a button to the settings window. The window closes before `run` is called. */
+export function addSettingsAction(label: string, button: string, run: () => void) {
+  actions.push({ label, button, run });
+}
 
 function load(): Settings {
   try {
@@ -46,7 +57,8 @@ export function onSettings(listener: (s: Settings) => void) {
   listener(current);
 }
 
-function set<K extends keyof Settings>(key: K, value: Settings[K]) {
+/** Change one setting, keep it, and tell everyone listening. */
+export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]) {
   current[key] = value;
   try {
     localStorage.setItem(KEY, JSON.stringify(current));
@@ -89,11 +101,23 @@ export function openSettings() {
       toggle.textContent = on ? "On" : "Off";
     };
     toggle.addEventListener("click", () => {
-      set(row.key, !current[row.key]);
+      setSetting(row.key, !current[row.key]);
       show();
     });
     show();
     line.append(el("span", "settings-label", row.label), toggle);
+    body.append(line);
+  }
+
+  for (const action of actions) {
+    const line = el("div", "settings-row");
+    const press = el("button", "settings-switch", action.button);
+    press.type = "button";
+    press.addEventListener("click", () => {
+      shut();
+      action.run();
+    });
+    line.append(el("span", "settings-label", action.label), press);
     body.append(line);
   }
 

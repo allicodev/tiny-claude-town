@@ -1856,3 +1856,405 @@ body.right-hidden .scene-stats {
 .settings-switch[aria-checked="true"] {
   background: #8ad06a;
 }
+
+/* ---------- Title screen ---------- */
+.title {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4vh 24px 5vh;
+  overflow: hidden;
+  background: #6fb7ee;
+  color: var(--ink);
+  font-family: var(--ui-font), Menlo, Monaco, monospace;
+  font-size: var(--ui-size);
+  line-height: var(--ui-line);
+  font-variant-ligatures: none;
+  font-synthesis: none;
+}
+
+.title[hidden] {
+  display: none;
+}
+
+.title-art {
+  position: absolute;
+  left: 0;
+  top: 0;
+  image-rendering: pixelated;
+}
+
+.title-top,
+.title-panel,
+.title-version {
+  position: relative;
+}
+
+.title-top {
+  text-align: center;
+}
+
+.title-name {
+  --o: 4px;
+  margin: 0;
+  color: #fff7e3;
+  font-family: var(--head-font), Menlo, monospace;
+  font-weight: 700;
+  font-size: clamp(34px, 6.4vw, 76px);
+  line-height: 1;
+  text-transform: uppercase;
+  /* A dark pixel outline all round, with a deeper drop below. */
+  text-shadow:
+    var(--o) 0 0 #3b2416, calc(-1 * var(--o)) 0 0 #3b2416, 0 var(--o) 0 #3b2416, 0 calc(-1 * var(--o)) 0 #3b2416,
+    var(--o) var(--o) 0 #3b2416, calc(-1 * var(--o)) var(--o) 0 #3b2416,
+    var(--o) calc(-1 * var(--o)) 0 #3b2416, calc(-1 * var(--o)) calc(-1 * var(--o)) 0 #3b2416,
+    0 calc(2 * var(--o)) 0 #3b2416, var(--o) calc(2 * var(--o)) 0 #3b2416, calc(-1 * var(--o)) calc(2 * var(--o)) 0 #3b2416;
+}
+
+.title-tag {
+  display: inline-block;
+  margin: 18px 0 0;
+  padding: 2px 12px 4px;
+  background: #3b2416;
+  color: #fff7e3;
+  font-size: 22px;
+}
+
+.title-panel {
+  --px: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  width: min(520px, 100%);
+  padding: 16px 18px;
+  background: var(--parchment);
+  box-shadow: var(--frame), 0 calc(3 * var(--px)) 0 0 rgba(0, 0, 0, 0.4);
+}
+
+.title-open,
+.title-again {
+  border: none;
+  color: var(--ink);
+  font-family: var(--head-font), Menlo, monospace;
+  font-weight: 700;
+  cursor: pointer;
+  box-shadow: var(--frame), var(--frame-drop);
+}
+
+.title-open {
+  padding: 12px 16px 14px;
+  background: #f2b33d;
+  font-size: 22px;
+  text-transform: uppercase;
+}
+
+.title-open:hover {
+  background: #ffc95c;
+}
+
+.title-open:active,
+.title-again:active {
+  transform: translateY(var(--px));
+  box-shadow: var(--frame);
+}
+
+.title-checks {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.title-check {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 0;
+}
+
+.title-mark {
+  flex: none;
+  width: 30px;
+  background: #4f8f58;
+  color: #fff7e3;
+  text-align: center;
+}
+
+.title-check.bad .title-mark {
+  background: #c0492f;
+}
+
+.title-what {
+  flex: none;
+}
+
+.title-detail {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  opacity: 0.7;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.title-fix {
+  margin: 0 0 4px 40px;
+  color: #8a2f1c;
+}
+
+.title-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.title-verdict {
+  margin: 0;
+  color: #2f6a3a;
+}
+
+.title-verdict.bad {
+  color: #8a2f1c;
+}
+
+.title-again {
+  flex: none;
+  padding: 4px 10px 6px;
+  background: var(--parchment);
+  font-size: 12px;
+}
+
+.title-again:hover {
+  background: #fff3d1;
+}
+
+.title-again[hidden] {
+  display: none;
+}
+
+.title-again:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.title-version {
+  position: absolute;
+  right: 10px;
+  bottom: 8px;
+  padding: 0 8px 2px;
+  background: #3b2416;
+  color: #fff7e3;
+}
+
+/* The way back to the title, at the end of the project list's heading. */
+.menu-back {
+  margin-left: auto;
+  border: none;
+  padding: 4px 10px 6px;
+  background: var(--parchment);
+  color: var(--ink);
+  font-family: var(--head-font), Menlo, monospace;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: var(--frame), var(--frame-drop);
+}
+
+.menu-back:hover {
+  background: #fff3d1;
+}
+
+.menu-back:active {
+  transform: translateY(var(--px));
+  box-shadow: var(--frame);
+}
+
+/* ---------- Tutorial ---------- */
+/* Lets clicks through by itself; the shade and the card take the ones meant for them. */
+.tutorial {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  pointer-events: none;
+  color: var(--ink);
+  font-family: var(--ui-font), Menlo, Monaco, monospace;
+  font-size: var(--ui-size);
+  line-height: var(--ui-line);
+  font-variant-ligatures: none;
+  font-synthesis: none;
+}
+
+/* Dims the window and stops clicks. Its clip-path cuts a hole over the lit
+   part; in a step with nothing to try, a clear patch covers the hole again. */
+.tutorial-shade {
+  position: fixed;
+  inset: 0;
+  background: rgba(20, 12, 8, 0.66);
+  pointer-events: auto;
+}
+
+.tutorial-light {
+  --px: 4px;
+  position: fixed;
+  box-shadow:
+    0 0 0 var(--px) #f2b33d,
+    0 0 0 calc(2 * var(--px)) #3b2416;
+  pointer-events: auto;
+}
+
+.tutorial-light[hidden] {
+  display: none;
+}
+
+/* Something to try here: the lit part takes the clicks itself. */
+.tutorial-shade.open + .tutorial-light {
+  pointer-events: none;
+  animation: tutorial-pulse 1s steps(2) infinite;
+}
+
+@keyframes tutorial-pulse {
+  50% {
+    box-shadow:
+      0 0 0 var(--px) #fff3d1,
+      0 0 0 calc(2 * var(--px)) #3b2416;
+  }
+}
+
+.tutorial-card {
+  --px: 4px;
+  position: fixed;
+  pointer-events: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: min(440px, calc(100vw - 24px));
+  padding: 16px 18px;
+  background: var(--parchment);
+  box-shadow: var(--frame), 0 calc(3 * var(--px)) 0 0 rgba(0, 0, 0, 0.45);
+}
+
+.tutorial-art {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 14px;
+  height: 108px;
+  padding: 8px 8px 6px;
+  overflow: hidden;
+  background: linear-gradient(#b4def9 0 62%, #7fbf74 62% 100%);
+  box-shadow: inset 0 0 0 var(--px) var(--wood-dark);
+}
+
+.tutorial-count {
+  opacity: 0.6;
+  text-transform: uppercase;
+}
+
+.tutorial-title {
+  margin: 0;
+  font-family: var(--head-font), Menlo, monospace;
+  font-weight: 700;
+  font-size: 18px;
+  text-transform: uppercase;
+}
+
+.tutorial-text {
+  margin: 0;
+}
+
+.tutorial-art[hidden],
+.tutorial-task[hidden] {
+  display: none;
+}
+
+/* What to try, and a tick once it has been done. */
+.tutorial-task {
+  margin: 0;
+  padding: 4px 10px 6px;
+  background: #fff8e6;
+  box-shadow: var(--frame);
+}
+
+.tutorial-task.done {
+  background: #8ad06a;
+}
+
+.tutorial-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.tutorial-never {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+/* A square pixel tick box. */
+.tutorial-never input {
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 4px;
+  background: #fff8e6;
+  box-shadow: var(--frame);
+  cursor: pointer;
+}
+
+.tutorial-never input:checked {
+  background: #4f8f58;
+  box-shadow: inset 0 0 0 4px #fff8e6, var(--frame);
+}
+
+.tutorial-buttons {
+  display: flex;
+  gap: 12px;
+}
+
+.tutorial-buttons button {
+  border: none;
+  padding: 4px 12px 6px;
+  background: var(--parchment);
+  color: var(--ink);
+  font-family: var(--head-font), Menlo, monospace;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: var(--frame), var(--frame-drop);
+}
+
+.tutorial-buttons button:hover {
+  background: #fff3d1;
+}
+
+.tutorial-buttons .tutorial-next {
+  background: #f2b33d;
+}
+
+.tutorial-buttons .tutorial-next:hover {
+  background: #ffc95c;
+}
+
+.tutorial-buttons button:active {
+  transform: translateY(var(--px));
+  box-shadow: var(--frame);
+}
+
+.tutorial-buttons button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.tutorial-buttons button[hidden] {
+  display: none;
+}

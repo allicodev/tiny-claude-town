@@ -1,6 +1,7 @@
 import { startMenu } from "./menu";
 import { Scene } from "./scene";
 import { startTerminals } from "./terminals";
+import { startTitle } from "./title";
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 
@@ -102,5 +103,7 @@ const terminals = startTerminals($("panel-right"), scene, (open) => showRight(op
 const showRight = foldable("right", false, () => requestAnimationFrame(terminals.refit));
 scene.onTerminal = (index) => terminals.openSession(index);
 foldable("left", true);
-// Pick a project, and its stored sessions become the villagers.
-startMenu(scene, $("scene-wrap"), $("panel-left"), terminals);
+// The title screen comes first. From it, pick a project, and its stored
+// sessions become the villagers.
+const menu = startMenu(scene, $("scene-wrap"), $("panel-left"), terminals, () => title.show());
+const title = startTitle(menu.show);

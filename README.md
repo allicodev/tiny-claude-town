@@ -27,10 +27,18 @@ its subagents are doing.
 ```sh
 npm install
 npm run tauri dev     # development window with hot reload
-npm run tauri build   # builds "Tiny Claude Town.app" under src-tauri/target/release/bundle/macos
+npm run tauri build   # builds the app and a disk image for this Mac
 ```
 
-Requires Node, Rust, and the `claude` CLI on your PATH.
+Requires Node, Rust, and the `claude` CLI on your PATH. The title screen
+checks the last of these, and the rest of what the app needs, each time it
+opens.
+
+The build lands in `src-tauri/target/release/bundle/`: `macos/Tiny Claude
+Town.app` and `dmg/Tiny Claude Town_<version>_<arch>.dmg`. It is made for
+the kind of Mac it was built on (Apple silicon or Intel) and is signed only
+for local use, not notarised. On another Mac, the first launch needs
+right-click, Open (or System Settings, Privacy & Security, Open Anyway).
 
 ## How it works
 
@@ -41,7 +49,12 @@ Requires Node, Rust, and the `claude` CLI on your PATH.
 - Claude is started with `--settings` pointing at a generated file that adds
   hooks. Each hook pipes its event into that socket. Your own Claude
   settings files are not modified.
-- `src/menu.ts` is the first screen: pick a project and its village is built.
+- `src/tutorial.ts` is the tour shown when a project opens, until "Don't
+  show again" is ticked; `src/settings.ts` holds the settings and can replay it.
+- `src/title.ts` is the first screen: a picture of the town painted from
+  the village's own sprites, the "Open a repo" button, and a check that the
+  machine has what the app needs (`check_ready` in `lib.rs`).
+- `src/menu.ts` is the project list: pick a project and its village is built.
 - `src/sessions.ts` turns a project's stored sessions into villagers. Each
   session owns one establishment: a house, a farm, livestock or a lake
   (fixed by the session's id). Its transcript size sets its level, 1 to 7

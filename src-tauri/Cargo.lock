@@ -3509,7 +3509,7 @@ dependencies = [
 
 [[package]]
 name = "tiny-claude-town"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "portable-pty",

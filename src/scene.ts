@@ -1104,6 +1104,10 @@ export class Scene {
     this.terminalButton = button("Terminal", "Open this session in a terminal", () => {
       if (this.selected) this.onTerminal(this.selected.profile);
     });
+    // Names the tutorial finds these buttons by.
+    this.clockButton.dataset.tour = "clock";
+    this.profileButton.dataset.tour = "profile";
+    this.terminalButton.dataset.tour = "terminal";
     actions.append(this.followButton, this.profileButton, this.terminalButton);
     this.card.append(name, body, actions);
     host.append(zoom, this.card);

@@ -635,6 +635,80 @@ fn app_memory() -> Option<u64> {
     None
 }
 
+/// One thing the machine needs for the app to work, and whether it is there.
+#[derive(Serialize)]
+struct Check {
+    /// "shell", "claude" or "sessions".
+    id: &'static str,
+    ok: bool,
+    /// What was found, or what went wrong.
+    detail: String,
+}
+
+/// Ask the login shell whether it can find `claude`, the same way a terminal
+/// tab starts it, and which version it is. Gives up after a few seconds.
+fn find_claude(shell: &str) -> Result<String, String> {
+    use std::process::{Command, Stdio};
+    let mut child = Command::new(shell)
+        .args(["-l", "-i", "-c", "command -v claude >/dev/null 2>&1 && { echo TCT_FOUND; claude --version 2>/dev/null | head -n 1; }"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .env_remove("CLAUDECODE")
+        .env_remove("CLAUDE_CODE_ENTRYPOINT")
+        .spawn()
+        .map_err(|e| format!("could not start {shell}: {e}"))?;
+    let mut out = child.stdout.take().ok_or("no output from the shell")?;
+    let reader = std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = out.read_to_string(&mut text);
+        text
+    });
+    let until = std::time::Instant::now() + Duration::from_secs(12);
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => break,
+            Ok(None) if std::time::Instant::now() < until => std::thread::sleep(Duration::from_millis(50)),
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("the shell took too long to answer".into());
+            }
+        }
+    }
+    let text = reader.join().unwrap_or_default();
+    let mut lines = text.lines().skip_while(|l| l.trim() != "TCT_FOUND");
+    if lines.next().is_none() {
+        return Err("not found on your PATH".into());
+    }
+    Ok(lines.next().map(|v| truncate(v.trim(), 60)).filter(|v| !v.is_empty()).unwrap_or_else(|| "found".into()))
+}
+
+/// Look over what the app needs from this machine. Read-only.
+#[tauri::command(async)]
+fn check_ready() -> Vec<Check> {
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
+    let shell_ok = Path::new(&shell).is_file();
+    let claude = if shell_ok { find_claude(&shell) } else { Err("needs a working shell first".into()) };
+    let sessions = list_projects().map(|projects| {
+        let count: usize = projects.iter().map(|p| p.sessions).sum();
+        (count, projects.len())
+    });
+    vec![
+        Check { id: "shell", ok: shell_ok, detail: if shell_ok { shell.clone() } else { format!("{shell} does not exist") } },
+        Check { id: "claude", ok: claude.is_ok(), detail: claude.unwrap_or_else(|e| e) },
+        Check {
+            id: "sessions",
+            ok: matches!(sessions, Ok((n, _)) if n > 0),
+            detail: match sessions {
+                Ok((0, _)) => "none stored yet".into(),
+                Ok((n, projects)) => format!("{n} in {projects} project{}", if projects == 1 { "" } else { "s" }),
+                Err(e) => e,
+            },
+        },
+    ]
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let pid = std::process::id();
@@ -668,7 +742,8 @@ pub fn run() {
             list_sessions,
             village_seed,
             session_stats,
-            app_memory
+            app_memory,
+            check_ready
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");

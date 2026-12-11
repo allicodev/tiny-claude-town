@@ -1,4 +1,4 @@
-//! Backend for Pixel Claude.
+//! Backend for Tiny Claude Town.
 //!
 //! Two jobs:
 //! 1. Run the real `claude` CLI inside pseudo-terminals (one per terminal tab
@@ -54,7 +54,7 @@ const HOOK_EVENTS: [&str; 8] = [
 fn hook_settings() -> Value {
     let hook = json!({
         "type": "command",
-        "command": "{ printf '{\"term\":%d,\"hook\":' \"${PIXEL_CLAUDE_TERM:-0}\"; cat; printf '}'; } | nc -U \"$PIXEL_CLAUDE_SOCK\" 2>/dev/null || true",
+        "command": "{ printf '{\"term\":%d,\"hook\":' \"${TINY_CLAUDE_TOWN_TERM:-0}\"; cat; printf '}'; } | nc -U \"$TINY_CLAUDE_TOWN_SOCK\" 2>/dev/null || true",
         "timeout": 5
     });
     let mut hooks = Map::new();
@@ -113,7 +113,7 @@ fn start_hook_listener(app: AppHandle, path: PathBuf) {
     let listener = match UnixListener::bind(&path) {
         Ok(l) => l,
         Err(e) => {
-            eprintln!("pixel-claude: cannot open hook socket {path:?}: {e}");
+            eprintln!("tiny-claude-town: cannot open hook socket {path:?}: {e}");
             return;
         }
     };
@@ -201,18 +201,18 @@ fn pty_spawn(
     let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".to_string());
     let mut cmd = CommandBuilder::new(&shell);
     if session.is_some() {
-        cmd.args(["-l", "-i", "-c", "exec claude --settings \"$PIXEL_CLAUDE_SETTINGS\" --resume \"$PIXEL_CLAUDE_RESUME\""]);
+        cmd.args(["-l", "-i", "-c", "exec claude --settings \"$TINY_CLAUDE_TOWN_SETTINGS\" --resume \"$TINY_CLAUDE_TOWN_RESUME\""]);
     } else {
         cmd.args(["-l", "-i"]);
     }
     cmd.cwd(&cwd);
     cmd.env("TERM", "xterm-256color");
     cmd.env("COLORTERM", "truecolor");
-    cmd.env("PIXEL_CLAUDE_SOCK", &state.sock_path);
-    cmd.env("PIXEL_CLAUDE_SETTINGS", &state.settings_path);
-    cmd.env("PIXEL_CLAUDE_TERM", id.to_string());
+    cmd.env("TINY_CLAUDE_TOWN_SOCK", &state.sock_path);
+    cmd.env("TINY_CLAUDE_TOWN_SETTINGS", &state.settings_path);
+    cmd.env("TINY_CLAUDE_TOWN_TERM", id.to_string());
     if let Some(resume) = &session {
-        cmd.env("PIXEL_CLAUDE_RESUME", resume);
+        cmd.env("TINY_CLAUDE_TOWN_RESUME", resume);
     }
     // If the app itself was started from inside a Claude Code session, do not
     // let the embedded one think it is nested.
@@ -230,7 +230,7 @@ fn pty_spawn(
     // to add our hook settings whenever `claude` is run in this terminal.
     // (zsh and bash; in other shells claude runs without the village link.)
     if session.is_none() && (shell.ends_with("zsh") || shell.ends_with("bash")) {
-        let _ = writer.write_all(b" claude() { command claude --settings \"$PIXEL_CLAUDE_SETTINGS\" \"$@\"; }; clear\n");
+        let _ = writer.write_all(b" claude() { command claude --settings \"$TINY_CLAUDE_TOWN_SETTINGS\" \"$@\"; }; clear\n");
         let _ = writer.flush();
     }
 
@@ -379,11 +379,11 @@ fn session_cwd(transcript: &Path) -> String {
 }
 
 /// The seed that keeps a project's village looking the same on every visit,
-/// kept in `<project>/.pixel-claude/village.json`. With `create`, a missing
+/// kept in `<project>/.tiny-claude-town/village.json`. With `create`, a missing
 /// one is made, along with a `.gitignore` that keeps the folder out of git.
 /// Nothing else in the project is touched.
 fn seed_file(folder: &Path, create: bool) -> Result<Option<u32>, String> {
-    let dir = folder.join(".pixel-claude");
+    let dir = folder.join(".tiny-claude-town");
     let file = dir.join("village.json");
     if let Ok(text) = fs::read_to_string(&file) {
         let saved = serde_json::from_str::<Value>(&text).ok();
@@ -400,7 +400,7 @@ fn seed_file(folder: &Path, create: bool) -> Result<Option<u32>, String> {
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let ignore = dir.join(".gitignore");
     if !ignore.exists() {
-        fs::write(&ignore, "# Local to this computer: the village layout for Pixel Claude.\n*\n").map_err(|e| e.to_string())?;
+        fs::write(&ignore, "# Local to this computer: the village layout for Tiny Claude Town.\n*\n").map_err(|e| e.to_string())?;
     }
     let body = serde_json::to_string_pretty(&json!({ "seed": seed })).map_err(|e| e.to_string())?;
     fs::write(&file, body + "\n").map_err(|e| e.to_string())?;
@@ -577,11 +577,11 @@ fn session_stats(project: String, session: String) -> Result<SessionStats, Strin
 pub fn run() {
     let pid = std::process::id();
     let tmp = std::env::temp_dir();
-    let sock_path = tmp.join(format!("pixel-claude-{pid}.sock"));
-    let settings_path = tmp.join(format!("pixel-claude-{pid}.json"));
+    let sock_path = tmp.join(format!("tiny-claude-town-{pid}.sock"));
+    let settings_path = tmp.join(format!("tiny-claude-town-{pid}.json"));
 
     if let Err(e) = std::fs::write(&settings_path, hook_settings().to_string()) {
-        eprintln!("pixel-claude: cannot write hook settings: {e}");
+        eprintln!("tiny-claude-town: cannot write hook settings: {e}");
     }
 
     let app = tauri::Builder::default()
@@ -659,13 +659,13 @@ mod tests {
         assert!(out["input"].get("content").is_none());
         // The hook command the app hands to claude wraps each payload this way.
         let command = hook_settings()["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap().to_string();
-        assert!(command.contains("PIXEL_CLAUDE_TERM") && command.contains("nc -U"));
+        assert!(command.contains("TINY_CLAUDE_TOWN_TERM") && command.contains("nc -U"));
         assert!(session_name("0a1b-22") && !session_name("../x") && !session_name("a b"));
     }
 
     #[test]
     fn counts_a_transcript() {
-        let path = std::env::temp_dir().join(format!("pixel-claude-count-{}.jsonl", std::process::id()));
+        let path = std::env::temp_dir().join(format!("tiny-claude-town-count-{}.jsonl", std::process::id()));
         let lines = [
             r#"{"type":"user","timestamp":"2026-01-02T10:00:00Z","message":{"content":"hello"}}"#,
             r#"{"type":"assistant","timestamp":"2026-01-02T10:00:05Z","message":{"model":"m-1","usage":{"input_tokens":10,"output_tokens":20,"cache_read_input_tokens":5},"content":[{"type":"text","text":"hi"},{"type":"tool_use","name":"Edit","input":{"file_path":"/a.ts"}},{"type":"tool_use","name":"Bash","input":{"command":"ls"}}]}}"#,
@@ -687,15 +687,15 @@ mod tests {
 
     #[test]
     fn seed_is_made_once_and_kept() {
-        let folder = std::env::temp_dir().join(format!("pixel-claude-seed-test-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("tiny-claude-town-seed-test-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         assert_eq!(seed_file(&folder, false).unwrap(), None);
-        assert!(!folder.join(".pixel-claude").exists());
+        assert!(!folder.join(".tiny-claude-town").exists());
         let seed = seed_file(&folder, true).unwrap();
         assert!(seed.is_some());
         assert_eq!(seed_file(&folder, false).unwrap(), seed);
         assert_eq!(seed_file(&folder, true).unwrap(), seed);
-        assert_eq!(fs::read_to_string(folder.join(".pixel-claude/.gitignore")).unwrap().lines().last(), Some("*"));
+        assert_eq!(fs::read_to_string(folder.join(".tiny-claude-town/.gitignore")).unwrap().lines().last(), Some("*"));
         fs::remove_dir_all(&folder).unwrap();
     }
 }

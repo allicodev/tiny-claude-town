@@ -98,7 +98,7 @@ export function startMenu(
       if (project.id in trust) return resolve(trust[project.id]);
       askText.textContent =
         `Keep this village the same on every visit? The app would save its layout in ` +
-        `${project.path}/.pixel-claude/ (one small file, plus a .gitignore beside it so git never picks it up). ` +
+        `${project.path}/.tiny-claude-town/ (one small file, plus a .gitignore beside it so git never picks it up). ` +
         `Nothing else in the project is touched. Without it, the layout is worked out from the folder's path instead.`;
       ask.hidden = false;
       list.hidden = true;

@@ -1,4 +1,4 @@
-# Pixel Claude
+# Tiny Claude Town
 
 Claude Code in a Mac window, with a pixel village that shows what Claude and
 its subagents are doing.
@@ -27,7 +27,7 @@ its subagents are doing.
 ```sh
 npm install
 npm run tauri dev     # development window with hot reload
-npm run tauri build   # builds "Pixel Claude.app" under src-tauri/target/release/bundle/macos
+npm run tauri build   # builds "Tiny Claude Town.app" under src-tauri/target/release/bundle/macos
 ```
 
 Requires Node, Rust, and the `claude` CLI on your PATH.
@@ -54,7 +54,7 @@ Requires Node, Rust, and the `claude` CLI on your PATH.
   establishment settles, the lake's shape and which way its stream runs
   (west, east or south), the crops, and the landmarks (a windmill, a picnic
   spot and so on). With your permission (asked once per project) the seed
-  is saved in `<project>/.pixel-claude/village.json`, next to a
+  is saved in `<project>/.tiny-claude-town/village.json`, next to a
   `.gitignore` that keeps that folder out of git. Otherwise the seed is
   worked out from the folder's path. Edit the number to get another village.
 - The middle of the map is the meeting place: a campfire below five

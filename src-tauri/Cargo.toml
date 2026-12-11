@@ -1,5 +1,5 @@
 [package]
-name = "pixel-claude"
+name = "tiny-claude-town"
 version = "0.1.0"
 description = "Claude Code with a pixel companion"
 authors = ["you"]
@@ -7,7 +7,7 @@ edition = "2021"
 
 [lib]
 # The `_lib` suffix keeps the lib name from clashing with the bin name.
-name = "pixel_claude_lib"
+name = "tiny_claude_town_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Pixel Claude",
+  "productName": "Tiny Claude Town",
   "version": "0.1.0",
-  "identifier": "com.cuteprogrammer.pixel-claude",
+  "identifier": "com.cuteprogrammer.tiny-claude-town",
   "build": {
     "beforeDevCommand": "npm run dev",
     "devUrl": "http://localhost:1420",
@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "Pixel Claude",
+        "title": "Tiny Claude Town",
         "width": 1180,
         "height": 720,
         "minWidth": 760,

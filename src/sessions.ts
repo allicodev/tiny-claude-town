@@ -250,7 +250,7 @@ export async function listSessions(project: string): Promise<Session[]> {
 
 /**
  * The number that fixes a project's village layout. A saved one lives in the
- * project folder (`.pixel-claude/village.json`, kept out of git) so the
+ * project folder (`.tiny-claude-town/village.json`, kept out of git) so the
  * village survives the folder being moved; `create` makes it on first use.
  * Returns null when there is none, or when it cannot be read or written.
  */

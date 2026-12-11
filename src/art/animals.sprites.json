@@ -1,0 +1,319 @@
+{
+  "cow": {
+    "w": 28,
+    "h": 20,
+    "palette": {
+      "a": "#2b2630",
+      "b": "#e6d9b8",
+      "c": "#54423b",
+      "d": "#fffaf0",
+      "e": "#3a2d29",
+      "f": "#efe8d8",
+      "g": "#cfc6b2",
+      "h": "#6b564d",
+      "i": "#f4a6c0",
+      "j": "#a85a78",
+      "k": "#d27f9d",
+      "l": "#d9a441",
+      "m": "#e0d8c4",
+      "n": "#00000038"
+    },
+    "frames": [
+      [
+        "22.a.a3.",
+        "20.aababa..",
+        "19.accbaba..",
+        "11.5a3.acc4da.",
+        "..a4.4acc3d3aecc3fga.",
+        ".aga.aadhd9dedffafga.",
+        ".agaad4hc8dfdffafga.",
+        ".agad3h4c3d5fd4fga.",
+        ".agddh4cee8fdff4ia",
+        ".ag3dcc3e3f3hcffdffiijia",
+        ".ag3dffe4f3h3cgdff4ka",
+        "aeea9fh3cee4g4a.",
+        "aeeaa8fgcceel3ga5.",
+        ".aa.ammff3g3i5gmma5.",
+        "4.ammaammgkiigmmaamma5.",
+        "4.ammaamm4a2(amma)5.",
+        ".2(3.ammaamma)5.",
+        ".2(3.ammaaeea)5.",
+        "3.naeeanaa4naeeanaann4.",
+        "3.nnaa9naa6n4."
+      ],
+      [
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        ".2(3.aeeaamma)5.",
+        "3.nnaanaeea4naanaeean4.",
+        "3.6naa9naann4."
+      ]
+    ]
+  },
+  "sheep": {
+    "w": 24,
+    "h": 18,
+    "palette": {
+      "a": "#2b2630",
+      "b": "#ffffff",
+      "c": "#f2ede2",
+      "d": "#d6cfc0",
+      "e": "#3f332f",
+      "f": "#5a4a44",
+      "g": "#75625a",
+      "h": "#f4a6c0",
+      "i": "#00000038"
+    },
+    "frames": [
+      [
+        "24.",
+        "18.a5.",
+        "9.5a..aabaa3.",
+        "6.3a5baa3bcca..",
+        "5.a6bccbb3cdda..",
+        "4.a5b3c3befd3ga.",
+        "..aabb6cbb4c3fea.",
+        ".a3b3cdccdd3cddffbea.",
+        "abbcc4d5b3dc3fea.",
+        ".acdd3c6b4c3fea.",
+        "..a4c3b6cdd3fha.",
+        "3.accdd7c3d4a..",
+        "4.aadf3c4daffa5.",
+        "5.affaf3dffaffa5.",
+        "5.2(affaffa)5.",
+        "5.2(affaeea)5.",
+        "3.ii2(aee3ai)i4.",
+        "3.3i2(aa5i)4."
+      ],
+      [
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "5.2(aeeaffa)5.",
+        "3.3i2(3aeeai)4.",
+        "3.i2(5iaa)ii4."
+      ]
+    ]
+  },
+  "pig": {
+    "w": 24,
+    "h": 16,
+    "palette": {
+      "a": "#2b2630",
+      "b": "#fcc7d2",
+      "c": "#f4a6b8",
+      "d": "#d87590",
+      "e": "#8a4a5a",
+      "f": "#00000038"
+    },
+    "frames": [
+      [
+        "24.",
+        "=",
+        "11.a4.aa6.",
+        "..a3.5ab4acda5.",
+        ".ada.ab9bddbaa3.",
+        "ada.a11bdd3ba..",
+        "adaa4bdd3bcc4bacca.",
+        ".ad5bdd4c4b5ca",
+        "..a5b6c3b4cdda",
+        "..abb9cb5cddea",
+        "3.a9cdd4c4da",
+        "4.a5c6dc4daa.",
+        "4.adcc11daa3.",
+        "4.addaeeadaddaeea5.",
+        "3.faee3afaaee3aff4.",
+        "3.f2(faa5f)4."
+      ],
+      [
+        "^",
+        "=",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "4.aeeaddadaeeadda5.",
+        "3.ff3aeeaaf3aeeaf4.",
+        "3.2(5faaf)f4."
+      ]
+    ]
+  },
+  "chicken": {
+    "w": 14,
+    "h": 14,
+    "palette": {
+      "a": "#2b2630",
+      "b": "#e23d44",
+      "c": "#ffffff",
+      "d": "#fdf6e3",
+      "e": "#dccfb0",
+      "f": "#f29a2e",
+      "g": "#00000038"
+    },
+    "frames": [
+      [
+        "9.aa3.",
+        "8.abba..",
+        "7.a3ba..",
+        ".aa4.acdda..",
+        "aeda.3acd3a.",
+        "3eaa4cddffa",
+        "aee6cddaa.",
+        "aee4cdcdba..",
+        ".acc3e3dea..",
+        ".a3dedd3ea..",
+        "..a3d4ea3.",
+        "3.aa3efa4.",
+        "3.gafaafag3.",
+        "3.ggaggagg3."
+      ],
+      [
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "3.aa3eaa4.",
+        "3.ggaffagg3.",
+        "3.3gaa3g3."
+      ]
+    ]
+  },
+  "duck": {
+    "w": 16,
+    "h": 12,
+    "palette": {
+      "a": "#2b2630",
+      "b": "#ffffff",
+      "c": "#f4f4ea",
+      "d": "#f29a2e",
+      "e": "#c8721c",
+      "f": "#d2d2c2",
+      "g": "#ffffff90",
+      "h": "#ffffff60"
+    },
+    "frames": [
+      [
+        "16.",
+        ".9.3a3.",
+        "9.abcca..",
+        ".aa4.a.abc3a.",
+        "abc4abaabccdda",
+        "acc8bccea.",
+        "acc5bccbcca..",
+        ".abb5f3cfa..",
+        ".a3c3fc4fa..",
+        "..a3c6fa3.",
+        ".3ga3ga3g4.",
+        "h6.a8."
+      ],
+      [
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "^",
+        "..ga3gf3gag3.",
+        "7.a5.h.."
+      ]
+    ]
+  },
+  "dog": {
+    "w": 22,
+    "h": 16,
+    "palette": {
+      "a": "#2b2630",
+      "b": "#8d5f36",
+      "c": "#d6a06a",
+      "d": "#f1dfb6",
+      "e": "#b9824f",
+      "f": "#e23d44",
+      "g": "#c8433b",
+      "h": "#f0c040",
+      "i": "#00000038"
+    },
+    "frames": [
+      [
+        "14.aa6.",
+        "13.abb4a..",
+        "..aa9.abb4ca.",
+        ".adea8.abb4ea.",
+        ".aeea8.abbeaeea.",
+        ".aeea9abb3eda.",
+        ".aeec9c5edda",
+        "..aa3e4b8edda",
+        "3.a3e4b7efea.",
+        "3.ae9e4gaa..",
+        "3.ae9deeha4.",
+        "3.ab9deea5.",
+        "4.abbabbaa4ba5.",
+        "4.abbaddaabbdda5.",
+        "..iiadd3aiaddaa3i3.",
+        "..3i2(aa5i)3."
+      ],
+      [
+        "^",
+        "^",
+        "13.abb4ca.",
+        "..aa9.abb4ea.",
+        ".adea8.abbeaeea.",
+        "^",
+        "^",
+        ".a5e4b8edda",
+        "..aa3e4b7efea.",
+        "^",
+        "^",
+        "^",
+        "^",
+        "4.addabbaaddbba5.",
+        "..3ia2(aaddai)i3.",
+        "..5i2(iaa3i)3."
+      ]
+    ]
+  }
+}

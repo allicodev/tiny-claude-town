@@ -1,0 +1,1847 @@
+@import "@xterm/xterm/css/xterm.css";
+
+:root {
+  --bg: #16141f;
+  --panel: #1e1b2b;
+  --line: #2e2a40;
+  --text: #e8e3f5;
+  --muted: #9a93b3;
+  --accent: #e8845c;
+  font-family: Menlo, Monaco, "SF Mono", monospace;
+  font-size: 12px;
+  color: var(--text);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#app {
+  display: grid;
+  grid-template-columns: 312px minmax(0, 1fr);
+  height: 100vh;
+}
+
+#stage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px;
+  background: var(--panel);
+  border-right: 1px solid var(--line);
+  min-height: 0;
+}
+
+#scene-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 120px;
+  border: 3px solid #0e0c15;
+  border-radius: 4px;
+  overflow: hidden;
+  background: #24402e;
+}
+
+#scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  image-rendering: pixelated;
+  cursor: grab;
+  touch-action: none;
+}
+
+.scene-zoom {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: flex;
+  gap: 4px;
+}
+
+.scene-zoom button,
+.agent-actions button {
+  min-width: 28px;
+  padding: 4px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(22, 20, 31, 0.88);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+
+.scene-zoom button:hover,
+.agent-actions button:hover {
+  border-color: var(--accent);
+}
+
+.agent-card {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 230px;
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 4px;
+  background: rgba(22, 20, 31, 0.94);
+  pointer-events: auto;
+}
+
+.agent-card[hidden] {
+  display: none;
+}
+
+.agent-name {
+  color: var(--accent);
+  margin-bottom: 4px;
+}
+
+.agent-body {
+  white-space: pre-line;
+  line-height: 1.4;
+  margin-bottom: 8px;
+}
+
+.agent-actions {
+  display: flex;
+  gap: 6px;
+}
+
+#status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  min-height: 34px;
+}
+
+#status-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  background: var(--muted);
+}
+
+#status[data-mood="thinking"] #status-dot,
+#status[data-mood="reading"] #status-dot,
+#status[data-mood="searching"] #status-dot,
+#status[data-mood="typing"] #status-dot,
+#status[data-mood="running"] #status-dot,
+#status[data-mood="testing"] #status-dot,
+#status[data-mood="data"] #status-dot,
+#status[data-mood="shipping"] #status-dot {
+  background: var(--accent);
+  animation: blink 0.9s steps(2) infinite;
+}
+
+#status[data-mood="waiting"] #status-dot {
+  background: #f25f5c;
+  animation: blink 0.5s steps(2) infinite;
+}
+
+#status[data-mood="done"] #status-dot {
+  background: #7bd389;
+}
+
+#status-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@keyframes blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+#folder {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+#folder:hover {
+  border-color: var(--accent);
+}
+
+#folder-label {
+  color: var(--muted);
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#folder-name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Temporary visual-only mode (see VISUAL_ONLY in main.ts). */
+body.visual-only #app {
+  grid-template-columns: 1fr;
+}
+
+body.visual-only #term-wrap,
+body.visual-only #status,
+body.visual-only #folder {
+  display: none;
+}
+
+body.visual-only #stage {
+  border-right: none;
+  flex-direction: row;
+}
+
+/* Room on either side of the village for panels still to come. */
+.side-panel {
+  display: none;
+}
+
+body.visual-only .side-panel {
+  display: block;
+  flex: 0 0 var(--side-panel, clamp(180px, 18vw, 280px));
+  min-width: 0;
+  border: 2px dashed rgba(244, 228, 188, 0.16);
+  border-radius: 6px;
+}
+
+body.visual-only #scene-wrap {
+  min-width: 0;
+}
+
+#term-wrap {
+  min-width: 0;
+  min-height: 0;
+  padding: 10px 4px 6px 12px;
+  background: var(--bg);
+}
+
+#term {
+  width: 100%;
+  height: 100%;
+}
+
+/* Wood-and-parchment look for everything around the village. */
+:root {
+  --wood: #6b4226;
+  --wood-dark: #3b2416;
+  --parchment: #f3e2b8;
+  --ink: #4a2f1b;
+}
+
+#stage {
+  background: #2b1d14;
+}
+
+#scene-wrap {
+  border: 4px solid var(--wood);
+  box-shadow: 0 0 0 2px var(--wood-dark), inset 0 0 0 2px var(--wood-dark);
+  border-radius: 6px;
+}
+
+#stage #status,
+#stage #folder,
+#stage .scene-zoom button,
+#stage .agent-card,
+#stage .agent-actions button {
+  border: 2px solid var(--wood);
+  border-radius: 6px;
+  background: var(--parchment);
+  color: var(--ink);
+  box-shadow: 0 2px 0 var(--wood-dark);
+}
+
+#stage .scene-zoom button:hover,
+#stage .agent-actions button:hover,
+#stage #folder:hover {
+  background: #fff3d1;
+  border-color: var(--accent);
+}
+
+#stage .scene-zoom button:active,
+#stage .agent-actions button:active {
+  transform: translateY(2px);
+  box-shadow: none;
+}
+
+#stage .agent-name {
+  color: #b5452f;
+  font-weight: bold;
+}
+
+#stage #folder-label {
+  color: #8a6a4a;
+}
+
+#stage #status-dot {
+  border-radius: 50%;
+}
+
+/* Project menu, shown before the village. */
+.menu {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: #24402e;
+  color: var(--ink);
+}
+
+.menu[hidden],
+.village-bar[hidden] {
+  display: none;
+}
+
+.menu-panel {
+  display: flex;
+  flex-direction: column;
+  width: min(720px, 100%);
+  max-height: 100%;
+  padding: 20px 22px;
+  border: 3px solid var(--wood);
+  border-radius: 8px;
+  background: var(--parchment);
+  box-shadow: 0 4px 0 var(--wood-dark);
+}
+
+.menu-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+}
+
+.menu-sub,
+.menu-note,
+.menu-ranks {
+  margin: 0 0 10px;
+  line-height: 1.5;
+}
+
+.menu-note:empty {
+  display: none;
+}
+
+.menu-note {
+  color: #a0522d;
+}
+
+.menu-ranks {
+  margin: 12px 0 0;
+  font-size: 11px;
+  opacity: 0.75;
+}
+
+.menu-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 4px 4px 2px;
+}
+
+.menu-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 8px 10px;
+  border: 2px solid var(--wood);
+  border-radius: 6px;
+  background: #fff8e6;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--wood-dark);
+}
+
+.menu-item:hover {
+  background: #fff3d1;
+  border-color: var(--accent);
+}
+
+.menu-item:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+.menu-name {
+  font-size: 13px;
+  font-weight: bold;
+}
+
+.menu-meta {
+  grid-row: 1 / span 2;
+  grid-column: 2;
+  align-self: center;
+  white-space: nowrap;
+}
+
+.menu-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.7;
+}
+
+.village-bar {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.village-bar button,
+.scene-fps,
+.village-title {
+  padding: 4px 8px;
+  border: 2px solid var(--wood);
+  border-radius: 6px;
+  background: var(--parchment);
+  color: var(--ink);
+  font: inherit;
+  box-shadow: 0 2px 0 var(--wood-dark);
+}
+
+.village-bar button {
+  cursor: pointer;
+}
+
+.village-bar button:hover {
+  background: #fff3d1;
+  border-color: var(--accent);
+}
+
+.menu-ask {
+  margin-bottom: 10px;
+  padding: 10px 12px;
+  border: 2px solid var(--wood);
+  border-radius: 6px;
+  background: #fff8e6;
+  line-height: 1.5;
+}
+
+.menu-ask[hidden],
+.menu-list[hidden] {
+  display: none;
+}
+
+.menu-ask p {
+  margin: 0 0 10px;
+  overflow-wrap: anywhere;
+}
+
+.menu-ask button {
+  margin-right: 8px;
+  padding: 4px 12px;
+  border: 2px solid var(--wood);
+  border-radius: 6px;
+  background: var(--parchment);
+  color: var(--ink);
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--wood-dark);
+}
+
+.menu-ask button:hover {
+  background: #fff3d1;
+  border-color: var(--accent);
+}
+
+.scene-fps {
+  min-width: 6ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.scene-fps {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+}
+
+/* The left panel's header, with the button that folds the panel away. */
+.panel-head {
+  display: flex;
+  justify-content: flex-end;
+  padding: 6px;
+}
+
+.panel-head button,
+#panel-left-show {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid var(--wood);
+  border-radius: 6px;
+  background: var(--parchment);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: 0 2px 0 var(--wood-dark);
+}
+
+.panel-head button:hover,
+#panel-left-show:hover {
+  background: #fff3d1;
+}
+
+body.visual-only.left-hidden #panel-left {
+  display: none;
+}
+
+/* While the panel is hidden, the button to bring it back sits in the village's corner. */
+#panel-left-show {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+}
+
+#panel-left-show[hidden] {
+  display: none;
+}
+
+body.left-hidden .village-bar {
+  left: 44px;
+}
+
+/* ---------- Pixel look ----------
+   Square corners and stepped frames made of hard-edged shadows, so panels
+   and buttons match the village. `--px` is the size of one "pixel". */
+:root {
+  --px: 3px;
+  --frame:
+    calc(-1 * var(--px)) 0 0 0 var(--wood-dark), var(--px) 0 0 0 var(--wood-dark),
+    0 calc(-1 * var(--px)) 0 0 var(--wood-dark), 0 var(--px) 0 0 var(--wood-dark),
+    inset calc(-1 * var(--px)) calc(-1 * var(--px)) 0 0 rgba(120, 82, 44, 0.35),
+    inset var(--px) var(--px) 0 0 rgba(255, 255, 255, 0.55);
+  --frame-drop: 0 calc(2 * var(--px)) 0 0 rgba(0, 0, 0, 0.35);
+}
+
+.pixel-picture {
+  display: block;
+  image-rendering: pixelated;
+}
+
+.menu-panel,
+.menu-item,
+.menu-ask,
+.menu-ask button,
+.village-bar button,
+.village-title,
+.scene-fps,
+.panel-head button,
+#panel-left-show,
+.session-card,
+#stage .scene-zoom button,
+#stage .agent-card,
+#stage .agent-actions button {
+  border: none;
+  border-radius: 0;
+  box-shadow: var(--frame), var(--frame-drop);
+}
+
+.menu-item:hover,
+.menu-ask button:hover,
+.village-bar button:hover,
+.panel-head button:hover,
+#panel-left-show:hover,
+.session-card:hover,
+#stage .scene-zoom button:hover,
+#stage .agent-actions button:hover {
+  background: #fff3d1;
+}
+
+.menu-item:active,
+.menu-ask button:active,
+.village-bar button:active,
+.panel-head button:active,
+#panel-left-show:active,
+.session-card:active,
+#stage .scene-zoom button:active,
+#stage .agent-actions button:active {
+  transform: translateY(var(--px));
+  box-shadow: var(--frame);
+}
+
+/* The menu: a checked meadow behind a framed board. */
+.menu {
+  background-color: #2f5a3a;
+  background-image:
+    linear-gradient(45deg, #2a5134 25%, transparent 25%, transparent 75%, #2a5134 75%),
+    linear-gradient(45deg, #2a5134 25%, transparent 25%, transparent 75%, #2a5134 75%);
+  background-size: 24px 24px;
+  background-position: 0 0, 12px 12px;
+}
+
+.menu-panel {
+  --px: 4px;
+  padding: 20px 22px;
+}
+
+.menu-title {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  margin-bottom: 10px;
+  font-size: 18px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  border-bottom: var(--px) dashed var(--wood);
+}
+
+.menu-list {
+  gap: 12px;
+  padding: 6px 8px 12px 6px;
+}
+
+.menu-item {
+  grid-template-columns: 52px 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 8px 12px;
+}
+
+.menu-icon {
+  grid-row: 1 / span 2;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 44px;
+  overflow: hidden;
+}
+
+.menu-meta {
+  grid-column: 3;
+}
+
+.village-bar {
+  gap: 12px;
+}
+
+/* ---------- Left panel: the session list ---------- */
+body.visual-only #panel-left {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border: none;
+}
+
+.panel-head {
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 10px;
+}
+
+.panel-title {
+  color: var(--parchment);
+  font-weight: bold;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+.session-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 8px 12px 4px;
+}
+
+.session-card {
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 8px;
+  background: var(--parchment);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-face {
+  padding: 2px;
+  background: #9fd07f;
+  box-shadow: inset 0 0 0 var(--px) rgba(74, 47, 24, 0.5);
+}
+
+.session-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.session-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  padding-right: 22px;
+  font-weight: bold;
+  line-height: 1.25;
+}
+
+.session-size {
+  color: #b5452f;
+}
+
+.session-place {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+}
+
+.session-rank {
+  position: absolute;
+  right: 6px;
+  top: 5px;
+  font-size: 10px;
+  opacity: 0.6;
+}
+
+.session-card.working .session-face {
+  background: #ffd76a;
+}
+
+/* The card of the villager picked out in the village. */
+.session-card.on {
+  background: #fff3d1;
+  box-shadow:
+    calc(-1 * var(--px)) 0 0 0 var(--accent), var(--px) 0 0 0 var(--accent),
+    0 calc(-1 * var(--px)) 0 0 var(--accent), 0 var(--px) 0 0 var(--accent),
+    var(--frame-drop);
+}
+
+/* ---------- Pixel typefaces ----------
+   VT323 for text and Silkscreen for headings (both SIL Open Font License,
+   see public/fonts), on the menu and everything around the village. The
+   terminal keeps its own font. */
+@font-face {
+  font-family: "VT323";
+  src: url("/fonts/VT323.ttf") format("truetype");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/fonts/Silkscreen-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/fonts/Silkscreen-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: block;
+}
+
+:root {
+  --ui-font: "VT323";
+  --ui-size: 20px;
+  --ui-line: 1.05;
+  --head-font: "Silkscreen";
+  --head-size: 24px;
+}
+
+.menu,
+#stage {
+  font-family: var(--ui-font), Menlo, Monaco, monospace;
+  font-size: var(--ui-size);
+  line-height: var(--ui-line);
+  /* No joined letters: the "fi" pair reads badly. No made-up bold either:
+     VT323 has one weight, and a faked one smears the pixels. */
+  font-variant-ligatures: none;
+  font-feature-settings: "liga" 0, "clig" 0;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.menu-title,
+.panel-title {
+  font-family: var(--head-font), Menlo, monospace;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+.menu-title {
+  font-size: var(--head-size);
+}
+
+.panel-title {
+  font-size: calc(var(--head-size) * 0.67);
+}
+
+.session-name,
+#stage .agent-name {
+  font-size: 1em;
+}
+
+.menu-name {
+  font-size: 1.2em;
+}
+
+.menu-ranks,
+.session-rank,
+.menu-path,
+.session-place {
+  font-size: 0.9em;
+}
+
+.session-name {
+  line-height: calc(var(--ui-line) * 0.92);
+}
+
+/* ---------- Session cards, grouped by standing ---------- */
+.session-list {
+  gap: 14px;
+}
+
+.session-group {
+  --tier: #8a7a66;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tier-council {
+  --tier: #c9892b;
+}
+
+.tier-guild {
+  --tier: #7a62b3;
+}
+
+.tier-folk {
+  --tier: #4f8f58;
+}
+
+.session-group-head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px;
+  margin: 3px 3px 0;
+  background: var(--tier);
+  color: #fff8e6;
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 12px;
+  box-shadow:
+    calc(-1 * var(--px)) 0 0 0 var(--wood-dark), var(--px) 0 0 0 var(--wood-dark),
+    0 calc(-1 * var(--px)) 0 0 var(--wood-dark), 0 var(--px) 0 0 var(--wood-dark),
+    inset 0 calc(-1 * var(--px)) 0 0 rgba(0, 0, 0, 0.22);
+}
+
+.session-group-count {
+  padding: 0 5px;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.session-card {
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+  align-items: start;
+  margin: 0 3px;
+  padding: 7px 8px 7px 11px;
+  /* A stripe in the colour of the card's standing. */
+  background: linear-gradient(to right, var(--tier) 0, var(--tier) 5px, var(--parchment) 5px);
+}
+
+.session-card:hover,
+.session-card.on {
+  background: linear-gradient(to right, var(--tier) 0, var(--tier) 5px, #fff3d1 5px);
+}
+
+.session-face {
+  position: relative;
+  background: #9fd07f;
+}
+
+.session-card.working .session-face {
+  background: #ffd76a;
+}
+
+/* A blinking light on the portrait of someone whose session is running. */
+.session-busy {
+  position: absolute;
+  right: -3px;
+  top: -3px;
+  width: 9px;
+  height: 9px;
+  background: #58c95e;
+  box-shadow: 0 0 0 3px var(--wood-dark);
+  animation: session-blink 1s steps(2, start) infinite;
+}
+
+@keyframes session-blink {
+  50% {
+    background: #c8f5b8;
+  }
+}
+
+.session-text {
+  gap: 4px;
+}
+
+.session-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.session-name {
+  padding-right: 0;
+}
+
+.session-rank {
+  position: static;
+  flex: none;
+  opacity: 0.55;
+}
+
+.session-badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.session-level {
+  padding: 0 5px;
+  background: var(--tier);
+  color: #fff8e6;
+  font-size: 0.9em;
+  text-transform: uppercase;
+}
+
+.session-size {
+  color: var(--ink);
+  font-weight: 400;
+}
+
+.session-bar {
+  display: block;
+  height: 6px;
+  background: rgba(74, 47, 24, 0.25);
+  box-shadow: inset 0 0 0 1px rgba(74, 47, 24, 0.5);
+}
+
+.session-bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--tier);
+}
+
+/* Hide the cards that scroll past above a pinned group heading. */
+.session-group-head::before {
+  content: "";
+  position: absolute;
+  left: -8px;
+  right: -8px;
+  bottom: 100%;
+  height: 12px;
+  background: #2b1d14;
+  border-bottom: var(--px) solid var(--wood-dark);
+}
+
+.session-list {
+  padding-top: 0;
+}
+
+.session-group-head {
+  margin-top: 6px;
+  top: 6px;
+}
+
+/* A group heading is a button: click to fold the group away. */
+.session-group-head {
+  border: none;
+  width: calc(100% - 6px);
+  gap: 8px;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: left;
+  cursor: pointer;
+}
+
+.session-group-head:hover {
+  filter: brightness(1.12);
+}
+
+.session-group-name {
+  flex: 1;
+}
+
+.session-group-arrow {
+  width: 1ch;
+  text-align: center;
+}
+
+.session-group.collapsed .session-card {
+  display: none;
+}
+
+/* ---------- The little card over a villager or an establishment ---------- */
+#stage .agent-body[hidden],
+#stage .agent-actions button[hidden] {
+  display: none;
+}
+
+/* ---------- Profile window ---------- */
+.profile-veil {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 28px;
+  background: rgba(20, 12, 8, 0.62);
+  color: var(--ink);
+  font-family: var(--ui-font), Menlo, monospace;
+  font-size: var(--ui-size);
+  line-height: var(--ui-line);
+  font-variant-ligatures: none;
+  font-synthesis: none;
+}
+
+.profile {
+  --px: 4px;
+  --tier: #8a7a66;
+  display: flex;
+  flex-direction: column;
+  width: min(640px, 100%);
+  max-height: 100%;
+  background: var(--parchment);
+  box-shadow: var(--frame), 0 calc(3 * var(--px)) 0 0 rgba(0, 0, 0, 0.45);
+}
+
+.profile-tabs {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 12px 14px 0;
+  background: var(--tier);
+  box-shadow: inset 0 calc(-1 * var(--px)) 0 0 var(--wood-dark);
+}
+
+.profile-tab,
+.profile-close {
+  border: none;
+  padding: 6px 12px 8px;
+  background: rgba(244, 228, 188, 0.55);
+  color: var(--ink);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow:
+    calc(-1 * var(--px)) 0 0 0 var(--wood-dark), var(--px) 0 0 0 var(--wood-dark),
+    0 calc(-1 * var(--px)) 0 0 var(--wood-dark);
+}
+
+.profile-tab.on {
+  padding-bottom: 12px;
+  background: var(--parchment);
+}
+
+.profile-close {
+  margin-left: auto;
+  margin-bottom: 8px;
+  padding: 2px 8px 4px;
+  box-shadow: var(--frame);
+}
+
+.profile-body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 16px 18px 18px;
+}
+
+.profile-side {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.profile-head {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+.profile-face,
+.profile-place {
+  flex: none;
+  padding: 4px;
+  background: #9fd07f;
+  box-shadow: inset 0 0 0 var(--px) rgba(74, 47, 24, 0.5);
+}
+
+.profile-place {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 120px;
+  height: 112px;
+  overflow: hidden;
+}
+
+.profile-who {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.profile-who .session-bar {
+  align-self: stretch;
+  height: 10px;
+}
+
+.profile-name {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 400;
+  line-height: 0.95;
+  overflow-wrap: anywhere;
+}
+
+.profile-note {
+  margin: 0;
+  opacity: 0.75;
+}
+
+.profile-owner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+  padding: 4px 10px 4px 6px;
+  border: none;
+  background: #fff8e6;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--frame);
+}
+
+.profile-owner:hover {
+  background: #fff3d1;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+  padding: 0 4px;
+}
+
+.stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  background: #fff8e6;
+  box-shadow: var(--frame);
+}
+
+.stat-value {
+  font-size: 28px;
+  line-height: 0.9;
+  color: var(--tier);
+  filter: brightness(0.8);
+}
+
+.stat-label {
+  font-size: 0.9em;
+  text-transform: uppercase;
+  opacity: 0.7;
+}
+
+.profile-more {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.profile-more:empty {
+  display: none;
+}
+
+.profile-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.profile-heading {
+  margin: 0;
+  padding-bottom: 4px;
+  font-family: var(--head-font), monospace;
+  font-size: 12px;
+  font-weight: 700;
+  border-bottom: var(--px) dashed var(--wood);
+}
+
+.bars {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 6px 10px;
+  align-items: center;
+}
+
+.bar-track {
+  height: 12px;
+  background: rgba(74, 47, 24, 0.18);
+  box-shadow: inset 0 0 0 1px rgba(74, 47, 24, 0.45);
+}
+
+.bar-fill {
+  display: block;
+  height: 100%;
+  background: var(--tier);
+  box-shadow: inset 0 -4px 0 0 rgba(0, 0, 0, 0.2);
+}
+
+.bar-count {
+  text-align: right;
+}
+
+.columns {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 84px;
+  padding: 4px;
+  background: rgba(74, 47, 24, 0.12);
+  box-shadow: inset 0 0 0 1px rgba(74, 47, 24, 0.45);
+}
+
+.column {
+  flex: 1;
+  min-width: 3px;
+  background: var(--tier);
+  box-shadow: inset 0 4px 0 0 rgba(255, 255, 255, 0.3);
+}
+
+.column:hover {
+  filter: brightness(1.25);
+}
+
+.facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 14px;
+  margin: 0;
+}
+
+.facts dt {
+  opacity: 0.7;
+}
+
+.facts dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.ladder {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ladder-step {
+  display: grid;
+  grid-template-columns: 46px 40px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  padding: 3px 8px;
+}
+
+.ladder-picture {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  height: 32px;
+  overflow: hidden;
+}
+
+.ladder-step.ahead {
+  opacity: 0.5;
+}
+
+.ladder-step.now {
+  background: #fff8e6;
+  box-shadow: var(--frame);
+  margin: 4px;
+}
+
+.ladder-step.now .ladder-need {
+  padding: 0 6px;
+  background: var(--tier);
+  color: #fff8e6;
+  text-transform: uppercase;
+}
+
+/* With the left panel folded away, the right panel takes some of its room
+   and the village takes the rest. */
+body.visual-only.left-hidden #panel-right {
+  flex-basis: clamp(260px, 28vw, 440px);
+}
+
+/* The profile window takes the colour of its owner's standing. */
+.profile.tier-council {
+  --tier: #c9892b;
+}
+
+.profile.tier-guild {
+  --tier: #7a62b3;
+}
+
+.profile.tier-folk {
+  --tier: #4f8f58;
+}
+
+/* ---------- Left panel tabs: sessions or their establishments ---------- */
+.panel-tabs {
+  display: flex;
+  gap: 8px;
+  padding-left: 4px;
+}
+
+.panel-tab {
+  border: none;
+  padding: 4px 8px 5px;
+  background: rgba(244, 228, 188, 0.4);
+  color: var(--ink);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 11px;
+  cursor: pointer;
+  box-shadow: var(--frame);
+}
+
+.panel-tab.on {
+  background: var(--parchment);
+}
+
+.panel-tab:hover {
+  background: #fff3d1;
+}
+
+.session-list[hidden] {
+  display: none;
+}
+
+.list-places {
+  gap: 12px;
+  padding-top: 6px;
+}
+
+.place-picture {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 52px;
+  height: 64px;
+  overflow: hidden;
+}
+
+.place-card.tier-new {
+  --tier: #8a7a66;
+}
+
+/* The heading's square-button size is for the fold button only, not the tabs. */
+.panel-head .panel-tab {
+  width: auto;
+  height: auto;
+  padding: 5px 8px 6px;
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 11px;
+  background: #cdb98c;
+}
+
+.panel-head .panel-tab.on {
+  background: var(--parchment);
+}
+
+.panel-head .panel-tabs {
+  min-width: 0;
+  margin-right: 8px;
+}
+
+/* ---------- Right panel: the terminals ----------
+   Plain type here, not the pixel faces: a terminal has to be easy to read. */
+body.visual-only #panel-right {
+  display: flex;
+  flex-direction: column;
+  flex-basis: clamp(340px, 34vw, 620px);
+  border: none;
+  border-radius: 0;
+  background: #16141f;
+  box-shadow: 0 0 0 3px var(--wood-dark);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #e8e3f5;
+  overflow: hidden;
+}
+
+body.visual-only.left-hidden #panel-right {
+  flex-basis: clamp(420px, 42vw, 780px);
+}
+
+body.visual-only.right-hidden #panel-right {
+  display: none;
+}
+
+.term-head {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 4px 4px 0;
+  background: #231f33;
+  border-bottom: 1px solid #3a3454;
+}
+
+.term-tabs {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.term-tab {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 1 170px;
+  min-width: 84px;
+  padding: 5px 4px 5px 8px;
+  border-radius: 6px 6px 0 0;
+  background: #2c2740;
+  color: #b3abc9;
+  cursor: pointer;
+  user-select: none;
+}
+
+.term-tab.on {
+  background: #16141f;
+  color: #ffffff;
+}
+
+.term-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+/* The dot says what the session is doing. */
+.term-dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #6d6788;
+}
+
+.term-tab[data-state="running"] .term-dot {
+  background: #5fd068;
+  animation: term-pulse 1s ease-in-out infinite;
+}
+
+.term-tab[data-state="waiting"] .term-dot {
+  background: #f2b33d;
+  animation: term-pulse 0.6s ease-in-out infinite;
+}
+
+.term-tab[data-state="done"] .term-dot {
+  background: #58b7f0;
+}
+
+.term-tab[data-state="ended"] .term-dot {
+  background: #c95050;
+}
+
+@keyframes term-pulse {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.term-head button {
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: #b3abc9;
+  font: inherit;
+  cursor: pointer;
+}
+
+.term-head button:hover:not(:disabled) {
+  background: #3a3454;
+  color: #ffffff;
+}
+
+.term-head button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.term-close {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  line-height: 1;
+  font-size: 14px;
+}
+
+.term-new,
+.term-hide {
+  flex: none;
+  margin-bottom: 4px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.term-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.term-pane {
+  position: absolute;
+  inset: 6px 2px 4px 8px;
+}
+
+.term-pane[hidden],
+.term-empty[hidden] {
+  display: none;
+}
+
+.term-empty {
+  margin: 0;
+  padding: 28px 22px;
+  color: #8f88a8;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* While the terminals are hidden, the button to bring them back sits in the village's corner. */
+#panel-right-show {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: var(--parchment);
+  color: var(--ink);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+  box-shadow: var(--frame), var(--frame-drop);
+}
+
+#panel-right-show:hover {
+  background: #fff3d1;
+}
+
+#panel-right-show[hidden] {
+  display: none;
+}
+
+body.right-hidden .scene-fps {
+  right: 46px;
+}
+
+/* A session that is open in a terminal, and one that is running. */
+.session-busy {
+  display: none;
+}
+
+.session-card.working .session-busy {
+  display: block;
+}
+
+.session-card.opened {
+  background: #fff8e6;
+}
+
+/* The villager card holds three buttons now. */
+#stage .agent-card {
+  width: 300px;
+}
+
+#stage .agent-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+#stage .agent-actions button {
+  white-space: nowrap;
+}
+
+/* Follow is a small toggle with a target on it; lit while the camera follows. */
+#stage .agent-actions {
+  flex-wrap: nowrap;
+  align-items: stretch;
+}
+
+#stage .agent-actions .follow {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  width: 34px;
+  padding: 0;
+}
+
+#stage .agent-actions .follow canvas {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
+}
+
+#stage .agent-actions .follow.on {
+  background: #f2b33d;
+}
+
+#stage .agent-card {
+  width: 260px;
+}
+
+/* ---------- Sessions running in the terminals, as told on the menu ---------- */
+.menu-live {
+  margin: 0;
+  padding: 6px 10px;
+  background: #fff8e6;
+  box-shadow: var(--frame);
+}
+
+.menu-live[hidden],
+.menu-badge[hidden],
+.village-live[hidden] {
+  display: none;
+}
+
+.menu-badge {
+  grid-column: 1 / -1;
+  justify-self: start;
+  margin-top: 4px;
+  padding: 0 8px;
+  background: #6d6788;
+  color: #fff8e6;
+  text-transform: uppercase;
+}
+
+.menu-live.running,
+.menu-badge.running,
+.village-live.running {
+  background: #3f9b4b;
+  color: #fff8e6;
+}
+
+/* ---------- Running indicators: left panel and profile ---------- */
+.panel-live {
+  margin: 0 6px 10px;
+  padding: 3px 8px;
+  background: #6d6788;
+  color: #fff8e6;
+  text-transform: uppercase;
+  box-shadow: var(--frame);
+}
+
+.panel-live[hidden],
+.profile-live[hidden] {
+  display: none;
+}
+
+.panel-live.running,
+.profile-live.running {
+  background: #3f9b4b;
+}
+
+.panel-live.running::before,
+.profile-live.running::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 8px;
+  background: #b9f2a8;
+  animation: session-blink 1s steps(2, start) infinite;
+}
+
+.profile-live {
+  padding: 0 8px;
+  background: #6d6788;
+  color: #fff8e6;
+  text-transform: uppercase;
+}
+
+.term-tab[hidden] {
+  display: none;
+}
+
+/* ---------- Grips: drag to resize a side panel ---------- */
+.panel-grip {
+  display: none;
+}
+
+body.visual-only .panel-grip {
+  display: block;
+  flex: 0 0 8px;
+  margin: 0 -4px;
+  z-index: 2;
+  cursor: col-resize;
+  touch-action: none;
+}
+
+body.visual-only .panel-grip::after {
+  content: "";
+  display: block;
+  width: 2px;
+  height: 100%;
+  margin: 0 auto;
+  background: transparent;
+}
+
+body.visual-only .panel-grip:hover::after,
+body.visual-only .panel-grip.dragging::after {
+  background: #f2b33d;
+}
+
+body.left-hidden #grip-left,
+body.right-hidden #grip-right {
+  display: none;
+}
+
+/* ---------- Settings ---------- */
+/* The cog at the end of the zoom buttons. */
+#stage .scene-zoom .settings-open {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6px;
+}
+
+#stage .scene-zoom .settings-open canvas {
+  width: 22px;
+  height: 22px;
+  image-rendering: pixelated;
+}
+
+.scene-fps[hidden] {
+  display: none;
+}
+
+.profile.settings {
+  width: min(420px, 100%);
+}
+
+.settings-title {
+  padding-bottom: 10px;
+  color: var(--parchment);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+}
+
+.settings-words {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-switch {
+  flex: none;
+  min-width: 64px;
+  border: none;
+  padding: 4px 10px 6px;
+  background: #d8c69a;
+  color: var(--ink);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: var(--frame);
+}
+
+.settings-switch[aria-checked="true"] {
+  background: #8ad06a;
+}

@@ -1,0 +1,341 @@
+/* The notifier window: cards in the town's own look (parchment, wood frames,
+   VT323 and Silkscreen), floating on a see-through window. The colours and
+   the stepped frame are the ones in styles.css. */
+
+@font-face {
+  font-family: "VT323";
+  src: url("/fonts/VT323.ttf") format("truetype");
+  font-display: block;
+}
+
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/fonts/Silkscreen-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-display: block;
+}
+
+:root {
+  --px: 3px;
+  --wood: #6b4226;
+  --wood-dark: #3b2416;
+  --parchment: #f3e2b8;
+  --ink: #4a2f1b;
+  --frame:
+    calc(-1 * var(--px)) 0 0 0 var(--wood-dark), var(--px) 0 0 0 var(--wood-dark),
+    0 calc(-1 * var(--px)) 0 0 var(--wood-dark), 0 var(--px) 0 0 var(--wood-dark),
+    inset calc(-1 * var(--px)) calc(-1 * var(--px)) 0 0 rgba(120, 82, 44, 0.35),
+    inset var(--px) var(--px) 0 0 rgba(255, 255, 255, 0.55);
+  --ui-font: "VT323";
+  --head-font: "Silkscreen";
+}
+
+html,
+body {
+  margin: 0;
+  background: transparent;
+  overflow: hidden;
+}
+
+body {
+  color: var(--ink);
+  font-family: var(--ui-font), Menlo, monospace;
+  font-size: 20px;
+  line-height: 1.05;
+  font-variant-ligatures: none;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: default;
+}
+
+/* Room around the cards for their frames and drop shadows. */
+#stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 8px 10px 16px;
+}
+
+.note {
+  --tier: #4f8f58;
+  background: var(--parchment);
+  box-shadow: var(--frame), 0 calc(2 * var(--px)) 0 0 rgba(0, 0, 0, 0.35);
+  animation: note-in 240ms steps(6, end);
+}
+
+.note-permission {
+  --tier: #c9892b;
+}
+
+.note-question {
+  --tier: #7a62b3;
+}
+
+.note-waiting {
+  --tier: #8a7a66;
+}
+
+@keyframes note-in {
+  from {
+    transform: translateX(110%);
+  }
+}
+
+.note-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 8px;
+  background: var(--tier);
+  color: #fff8e6;
+  box-shadow: inset 0 calc(-1 * var(--px)) 0 0 var(--wood-dark);
+}
+
+.note-face {
+  flex: none;
+  padding: 2px;
+  background: #9fd07f;
+  box-shadow: inset 0 0 0 2px rgba(74, 47, 24, 0.5);
+}
+
+.note-face img {
+  display: block;
+  width: 32px;
+  height: 40px;
+  image-rendering: pixelated;
+}
+
+.note-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.note-name {
+  overflow: hidden;
+  font-size: 21px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  text-shadow: 0 2px 0 rgba(59, 36, 22, 0.45);
+}
+
+.note-place {
+  overflow: hidden;
+  font-size: 16px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.85;
+}
+
+.note-tag {
+  flex: none;
+  padding: 3px 6px 4px;
+  background: rgba(59, 36, 22, 0.35);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.note-x {
+  flex: none;
+  align-self: flex-start;
+  padding: 0 6px 2px;
+  font-size: 12px;
+}
+
+.note-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+
+.note-body p {
+  margin: 0;
+}
+
+.note-title {
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 12px;
+  text-transform: uppercase;
+}
+
+.note-text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.note-text.folded {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+
+.note-detail {
+  max-height: 140px;
+  margin: 0;
+  overflow: auto;
+  padding: 6px 8px;
+  background: #16141f;
+  color: #e8e3f5;
+  font-family: Menlo, Monaco, "SF Mono", monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  box-shadow: inset 0 0 0 2px var(--wood-dark);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.note-always {
+  font-size: 16px;
+  opacity: 0.8;
+}
+
+.note-reply,
+.note-other {
+  box-sizing: border-box;
+  width: 100%;
+  border: none;
+  padding: 5px 8px;
+  background: #fff8e6;
+  color: var(--ink);
+  font: inherit;
+  resize: none;
+  outline: none;
+  box-shadow: inset 0 0 0 2px rgba(74, 47, 24, 0.55);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.note-reply:focus,
+.note-other:focus {
+  box-shadow: inset 0 0 0 2px var(--wood-dark), inset 0 0 0 4px #e8845c;
+}
+
+.note-reply::placeholder,
+.note-other::placeholder {
+  color: #a08868;
+}
+
+.note-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.note-btn {
+  border: none;
+  padding: 4px 10px 6px;
+  background: #d8c69a;
+  color: var(--ink);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 11px;
+  cursor: pointer;
+  box-shadow: var(--frame);
+}
+
+.note-btn:hover {
+  background: #fff3d1;
+}
+
+.note-btn:active {
+  transform: translateY(2px);
+}
+
+.note-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+  transform: none;
+}
+
+.note-btn.go {
+  background: #8ad06a;
+}
+
+.note-btn.go:hover {
+  background: #a6e388;
+}
+
+.note-btn.go-soft {
+  background: #c4e3a2;
+}
+
+.note-btn.stop {
+  background: #e79a7c;
+}
+
+.note-btn.stop:hover {
+  background: #f2b49b;
+}
+
+.note-btn.plain {
+  margin-left: auto;
+}
+
+.note-head .note-x {
+  --px: 2px;
+  background: rgba(244, 228, 188, 0.7);
+}
+
+.note-questions {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.note-q {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.note-q-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.note-chip {
+  padding: 2px 6px 3px;
+  background: var(--tier);
+  color: #fff8e6;
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 10px;
+}
+
+.note-q-hint {
+  font-size: 16px;
+  opacity: 0.75;
+}
+
+.note-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.note-opt {
+  --px: 2px;
+  font-family: var(--ui-font), monospace;
+  font-weight: 400;
+  font-size: 18px;
+  padding: 2px 8px 3px;
+}
+
+.note-opt[aria-pressed="true"] {
+  background: #b9a3e8;
+}

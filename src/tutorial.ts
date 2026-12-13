@@ -350,4 +350,4 @@ export function offerTutorial(scene: Scene) {
   if (settings().showTutorial) startTutorial();
 }
 
-addSettingsAction("Tutorial", "Replay", startTutorial);
+addSettingsAction("tutorial", "Play it now", "Replay", startTutorial);

@@ -10,19 +10,12 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { startPost, type HookEvent } from "./notify.ts";
 import { markSession } from "./panel.ts";
 import type { Scene, Task } from "./scene.ts";
 import { IN_APP, projectName, type Project, type Villager } from "./sessions.ts";
 
-type ClaudeEvent = {
-  term: number;
-  session: string | null;
-  event: string | null;
-  tool: string | null;
-  input: Record<string, string>;
-  message: string | null;
-  prompt: string | null;
-};
+type ClaudeEvent = HookEvent;
 
 type State = "starting" | "open" | "running" | "waiting" | "done" | "ended";
 
@@ -156,6 +149,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
 
   const close = (tab: Tab) => {
     window.clearTimeout(tab.doneTimer);
+    post?.gone(tab.id);
     if (tab.id && tab.state !== "ended") void invoke("pty_kill", { id: tab.id });
     tab.state = "ended";
     apply(tab);
@@ -272,6 +266,8 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
         if (/permission|approv/i.test(e.message ?? "")) return setState(tab, "waiting");
         if (/waiting for your input/i.test(e.message ?? "") && tab.state === "running") return setState(tab, "done");
         return;
+      case "PermissionRequest":
+        return setState(tab, "waiting");
       case "Stop":
         return setState(tab, "done");
       case "SessionStart":
@@ -291,6 +287,24 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     }
   };
 
+  /** Who a tab speaks for, for the notifier: its villager when the village on show has one. */
+  const whoOf = (tab: Tab) => {
+    const owner = ownerOf(tab);
+    const v = owner >= 0 ? villagers[owner] : null;
+    return { name: v?.name ?? tab.title, place: projectName(tab.project), look: v?.look ?? tab.session ?? `term:${tab.id}` };
+  };
+
+  // The notifier: "Open" on a card brings its terminal into view (when its
+  // village is the one on show; otherwise the town just comes to the front).
+  const post = IN_APP
+    ? startPost((term) => {
+        const tab = tabs.find((t) => t.id === term);
+        if (!tab || !project || tab.project.id !== project.id) return;
+        showPanel(true);
+        show(tab);
+      })
+    : null;
+
   if (IN_APP) {
     void listen<{ id: number; data: string }>("pty-data", ({ payload }) => {
       tabs.find((t) => t.id === payload.id)?.term.write(decode(payload.data));
@@ -300,8 +314,15 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       if (!tab) return;
       tab.term.writeln("\r\n\x1b[2m[session ended: close this tab, or open the session again]\x1b[0m");
       setState(tab, "ended");
+      post?.gone(tab.id);
     });
-    void listen<ClaudeEvent>("claude-event", ({ payload }) => onEvent(payload));
+    void listen<ClaudeEvent>("claude-event", ({ payload }) => {
+      onEvent(payload);
+      const tab = tabs.find((t) => t.id === payload.term);
+      if (tab) post?.event(payload, whoOf(tab));
+      // Not one of ours: a waiting hook is let go at once, so its terminal's prompt decides.
+      else if (payload.ask !== undefined) void invoke("hook_reply", { id: payload.ask, answer: { kind: "pass" } });
+    });
   }
 
   fresh.addEventListener("click", () => {

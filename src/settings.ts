@@ -1,6 +1,6 @@
 // The app's settings: what they are, where they are kept, and the window
 // that changes them. To add one, give it a default in DEFAULTS and a row in
-// ROWS; anything that cares calls onSettings to hear about changes.
+// one of the GROUPS; anything that cares calls onSettings to hear about changes.
 
 export type Settings = {
   /** Show the frames-per-second readout in the corner of the village. */
@@ -9,24 +9,53 @@ export type Settings = {
   showMemory: boolean;
   /** Run the tutorial each time a project opens. */
   showTutorial: boolean;
+  /** Pop up the notifier in the corner of the screen while the town is in the background. */
+  notifier: boolean;
+  /** Play a little chime when the notifier gets a new card. */
+  notifierSound: boolean;
 };
 
 const KEY = "village-settings";
-const DEFAULTS: Settings = { showFps: true, showMemory: true, showTutorial: true };
+const DEFAULTS: Settings = { showFps: true, showMemory: true, showTutorial: true, notifier: true, notifierSound: true };
 
-/** One line of the settings window: a switch for an on-or-off setting. */
-const ROWS: { key: keyof Settings; label: string }[] = [
-  { key: "showFps", label: "Show FPS" },
-  { key: "showMemory", label: "Show memory" },
-  { key: "showTutorial", label: "Show tutorial when a project opens" },
+/** The parts of the settings window, in order. */
+export type Group = "display" | "tutorial" | "notifier";
+
+/**
+ * Each part: its heading, a line saying what it is about (optional), and its
+ * switches, one per on-or-off setting.
+ */
+const GROUPS: { id: Group; title: string; note?: string; rows: { key: keyof Settings; label: string }[] }[] = [
+  {
+    id: "display",
+    title: "Display",
+    rows: [
+      { key: "showFps", label: "Show FPS" },
+      { key: "showMemory", label: "Show memory" },
+    ],
+  },
+  {
+    id: "tutorial",
+    title: "Tutorial",
+    rows: [{ key: "showTutorial", label: "Show when a project opens" }],
+  },
+  {
+    id: "notifier",
+    title: "Notifier",
+    note: "Cards in the corner of the screen while the town is in the background. While it is on, your other Claude notifier stays quiet for the town's sessions (see the README).",
+    rows: [
+      { key: "notifier", label: "Notifier" },
+      { key: "notifierSound", label: "Chime" },
+    ],
+  },
 ];
 
-/** Lines that do something once, not switch something: a name and a button. */
-const actions: { label: string; button: string; run: () => void }[] = [];
+/** Lines that do something once, not switch something: a name and a button, in one part of the window. */
+const actions: { group: Group; label: string; button: string; run: () => void }[] = [];
 
-/** Add a line with a button to the settings window. The window closes before `run` is called. */
-export function addSettingsAction(label: string, button: string, run: () => void) {
-  actions.push({ label, button, run });
+/** Add a line with a button to a part of the settings window. The window closes before `run` is called. */
+export function addSettingsAction(group: Group, label: string, button: string, run: () => void) {
+  actions.push({ group, label, button, run });
 }
 
 function load(): Settings {
@@ -90,35 +119,41 @@ export function openSettings() {
   head.append(el("span", "settings-title", "Settings"), close);
   const body = el("div", "profile-body settings-body");
 
-  for (const row of ROWS) {
-    const line = el("label", "settings-row");
-    const toggle = el("button", "settings-switch");
-    toggle.type = "button";
-    toggle.setAttribute("role", "switch");
-    const show = () => {
-      const on = current[row.key];
-      toggle.setAttribute("aria-checked", String(on));
-      toggle.textContent = on ? "On" : "Off";
-    };
-    toggle.addEventListener("click", () => {
-      setSetting(row.key, !current[row.key]);
+  for (const group of GROUPS) {
+    const part = el("section", "settings-group");
+    part.append(el("h3", "settings-group-title", group.title));
+    if (group.note) part.append(el("p", "settings-note", group.note));
+    for (const row of group.rows) {
+      const line = el("label", "settings-row");
+      const toggle = el("button", "settings-switch");
+      toggle.type = "button";
+      toggle.setAttribute("role", "switch");
+      const show = () => {
+        const on = current[row.key];
+        toggle.setAttribute("aria-checked", String(on));
+        toggle.textContent = on ? "On" : "Off";
+      };
+      toggle.addEventListener("click", () => {
+        setSetting(row.key, !current[row.key]);
+        show();
+      });
       show();
-    });
-    show();
-    line.append(el("span", "settings-label", row.label), toggle);
-    body.append(line);
-  }
+      line.append(el("span", "settings-label", row.label), toggle);
+      part.append(line);
+    }
 
-  for (const action of actions) {
-    const line = el("div", "settings-row");
-    const press = el("button", "settings-switch", action.button);
-    press.type = "button";
-    press.addEventListener("click", () => {
-      shut();
-      action.run();
-    });
-    line.append(el("span", "settings-label", action.label), press);
-    body.append(line);
+    for (const action of actions.filter((a) => a.group === group.id)) {
+      const line = el("div", "settings-row");
+      const press = el("button", "settings-switch", action.button);
+      press.type = "button";
+      press.addEventListener("click", () => {
+        shut();
+        action.run();
+      });
+      line.append(el("span", "settings-label", action.label), press);
+      part.append(line);
+    }
+    body.append(part);
   }
 
   box.append(head, body);

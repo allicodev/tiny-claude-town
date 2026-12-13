@@ -22,6 +22,23 @@ its subagents are doing.
   - anything else: the ordinary work (watering, feeding, fishing; at a house
     they simply go indoors).
 
+- **Notifier:** while the town is in the background, a small pixel window in
+  the top-right corner of the screen shows a card when a session is done,
+  needs your OK, asks a question, or is waiting. Reply, Allow, Always allow,
+  say No (with a note), or pick answers right there, or press Open to jump to
+  its terminal. The terminal asks at the same time; whichever you answer
+  first wins and the card goes away. Turn it (and its chime) off in Settings.
+  If you have a notifier hook of your own, it can stay quiet for the town's
+  sessions while this one is on: each terminal gets
+  `TINY_CLAUDE_TOWN_NOTIFIER`, the path of a file that exists only while the
+  town's notifier is switched on. Add this to the top of your hook script:
+  `[ -n "$TINY_CLAUDE_TOWN_NOTIFIER" ] && [ -f "$TINY_CLAUDE_TOWN_NOTIFIER" ] && exit 0`
+  The title screen checks for this ("Notifier"): it looks at the hooks in
+  `~/.claude/settings.json` that fire on Notification, Stop and
+  PermissionRequest, and when one runs a shell script without that line,
+  "Make it quiet in town" adds it after the `#!` line, keeping a copy of the
+  script as it was in `<script>.bak-tiny-claude-town`.
+
 ## Run
 
 ```sh
@@ -88,6 +105,11 @@ right-click, Open (or System Settings, Privacy & Security, Open Anyway).
   the others at a stall, the fountain, a bench or the fire; 25% wander
   round the market; 10% go home for a while; 5% stroll anywhere in the
   village (the `ROAM` table in `src/scene.ts`).
+- `src/notify.ts` turns hook events into notifier cards and carries out what
+  is pressed on them; `src/notifier.ts` (with `notifier.html` and
+  `src/notifier.css`) is the corner window that shows them. A permission
+  request's hook (`PermissionRequest`, see `ASK_COMMAND` in `lib.rs`) is held
+  open on the socket until a card is answered, then prints the decision.
 - `src/main.ts` maps hook events to moods.
 - `src/world.ts` generates the village: ground, establishments, the middle,
   walkable tiles and the spots villagers work and meet at.

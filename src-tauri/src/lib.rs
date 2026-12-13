@@ -7,6 +7,9 @@
 //!    slimmed-down version to the window, where they drive the character.
 //! 3. List the projects and sessions Claude Code has stored on this machine
 //!    (read-only), so the window can build a village from them.
+//! 4. Keep the notifier: a small always-on-top window in the corner of the
+//!    screen where a session that is done, or that needs an answer, can be
+//!    replied to without coming back to the town.
 
 use std::collections::HashMap;
 use std::fs::{self, File};
@@ -14,6 +17,7 @@ use std::io::{BufRead, BufReader, Read, Seek, SeekFrom, Write};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Sender};
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -35,7 +39,27 @@ struct AppState {
     next_id: AtomicU64,
     sock_path: PathBuf,
     settings_path: PathBuf,
+    /// Present while the town's notifier is on. Each terminal is told where it
+    /// is (TINY_CLAUDE_TOWN_NOTIFIER), so another notifier hook can stay quiet
+    /// for the town's sessions while this one handles them.
+    notifier_flag: PathBuf,
+    /// Permission requests whose hook is waiting for an answer from the
+    /// notifier, by the id the window knows them by.
+    asks: Mutex<HashMap<u64, Ask>>,
+    next_ask: AtomicU64,
 }
+
+/// A `PermissionRequest` hook held open until it is answered: the payload it
+/// sent (its suggestions and questions are needed for the answer) and where
+/// to send the answer. Answering nothing lets the terminal's own prompt decide.
+struct Ask {
+    hook: Value,
+    reply: Sender<Option<String>>,
+}
+
+/// How long a permission hook waits for the notifier. The terminal asks the
+/// same question at the same time, so answering there works all along.
+const ASK_WAIT: Duration = Duration::from_secs(1800);
 
 /// Hook events we ask Claude Code to report. Each one pipes its JSON payload
 /// into our socket with `nc`, wrapped with the number of the terminal it came
@@ -50,6 +74,10 @@ const HOOK_EVENTS: [&str; 8] = [
     "SubagentStop",
     "SessionEnd",
 ];
+
+/// The hook for `PermissionRequest`. It is the same pipe, marked `wait`, and it
+/// prints whatever comes back: the decision taken in the notifier, or nothing.
+const ASK_COMMAND: &str = "{ printf '{\"term\":%d,\"wait\":true,\"hook\":' \"${TINY_CLAUDE_TOWN_TERM:-0}\"; cat; printf '}'; } | nc -U \"$TINY_CLAUDE_TOWN_SOCK\" 2>/dev/null || true";
 
 fn hook_settings() -> Value {
     let hook = json!({
@@ -66,6 +94,10 @@ fn hook_settings() -> Value {
         };
         hooks.insert(event.to_string(), entry);
     }
+    hooks.insert(
+        "PermissionRequest".to_string(),
+        json!([{ "matcher": "*", "hooks": [{ "type": "command", "command": ASK_COMMAND, "timeout": ASK_WAIT.as_secs() + 10 }] }]),
+    );
     json!({ "hooks": hooks })
 }
 
@@ -105,7 +137,135 @@ fn slim(wrapped: &Value) -> Value {
         "message": text("message"),
         // The start of what was asked, so the village can tell a bug hunt from an upgrade.
         "prompt": text("prompt"),
+        "kind": text("notification_type"),
     })
+}
+
+/// What the notifier needs on top of `slim`: Claude's last words when it
+/// stops, and for a permission request, what exactly is asked.
+fn for_notifier(wrapped: &Value, ask: Option<u64>) -> Value {
+    let v = wrapped.get("hook").unwrap_or(wrapped);
+    let mut out = slim(wrapped);
+    let event = v.get("hook_event_name").and_then(Value::as_str).unwrap_or("");
+    if event == "Stop" {
+        let last = v
+            .get("last_assistant_message")
+            .and_then(Value::as_str)
+            .map(str::to_string)
+            .or_else(|| v.get("transcript_path").and_then(Value::as_str).and_then(last_reply));
+        out["last"] = last.map(|t| Value::String(truncate(t.trim(), 700))).unwrap_or(Value::Null);
+    }
+    if let Some(id) = ask {
+        out["ask"] = json!(id);
+        out["always"] = Value::String(suggestion_summary(v.get("permission_suggestions")));
+        let input = v.get("tool_input");
+        if let Some(questions) = input.and_then(|i| i.get("questions")).filter(|q| q.is_array()) {
+            out["questions"] = questions.clone();
+        }
+        // An edit shows what it changes, briefly.
+        for key in ["old_string", "new_string", "content", "plan"] {
+            if let Some(text) = input.and_then(|i| i.get(key)).and_then(Value::as_str) {
+                out["input"][key] = Value::String(truncate(text, 400));
+            }
+        }
+    }
+    out
+}
+
+/// What "Always allow" would add, in a few words, or "" when the request
+/// suggests nothing (then there is no such button).
+fn suggestion_summary(suggestions: Option<&Value>) -> String {
+    let mut parts = Vec::new();
+    for s in suggestions.and_then(Value::as_array).into_iter().flatten() {
+        match s.get("type").and_then(Value::as_str) {
+            Some("addRules") => {
+                for rule in s.get("rules").and_then(Value::as_array).into_iter().flatten() {
+                    let text = rule.get("ruleContent").or_else(|| rule.get("toolName")).and_then(Value::as_str);
+                    parts.extend(text.map(str::to_string));
+                }
+            }
+            Some("setMode") if s.get("mode").and_then(Value::as_str) == Some("acceptEdits") => {
+                parts.push("all edits this session".to_string())
+            }
+            Some("addDirectories") => {
+                for dir in s.get("directories").and_then(Value::as_array).into_iter().flatten() {
+                    let name = dir.as_str().map(|d| d.trim_end_matches('/').rsplit('/').next().unwrap_or(d));
+                    parts.extend(name.map(|n| format!("the folder {n}")));
+                }
+            }
+            Some(other) => parts.push(other.to_string()),
+            None => {}
+        }
+    }
+    truncate(&parts.join("; "), 120)
+}
+
+/// The text of Claude's last reply in a transcript. Only transcripts in
+/// Claude Code's own projects folder are read.
+fn last_reply(transcript: &str) -> Option<String> {
+    let path = PathBuf::from(transcript);
+    let root = projects_dir().ok()?;
+    if !path.starts_with(&root) || path.components().any(|c| c == std::path::Component::ParentDir) {
+        return None;
+    }
+    let tail = read_part(&path, 512 * 1024, true);
+    for line in tail.lines().rev() {
+        if !line.contains("\"type\":\"assistant\"") {
+            continue;
+        }
+        let Ok(entry) = serde_json::from_str::<Value>(line) else { continue };
+        let parts = entry.pointer("/message/content").and_then(Value::as_array)?;
+        let text: Vec<&str> = parts
+            .iter()
+            .filter(|p| p.get("type").and_then(Value::as_str) == Some("text"))
+            .filter_map(|p| p.get("text").and_then(Value::as_str))
+            .collect();
+        if !text.is_empty() {
+            return Some(text.join("\n"));
+        }
+    }
+    None
+}
+
+/// The hook's answer for a notifier reply, or None to let the terminal decide.
+/// `answer` is what the window chose: {"kind": "allow" | "always" | "deny" |
+/// "answers" | "pass", "note": "...", "answers": {question: answer}}. The
+/// rules that "always" adds are the ones Claude Code itself suggested.
+fn decision_for(hook: &Value, answer: &Value) -> Option<Value> {
+    let decision = match answer.get("kind").and_then(Value::as_str)? {
+        "allow" => json!({ "behavior": "allow" }),
+        "always" => match hook.get("permission_suggestions").filter(|s| s.as_array().is_some_and(|a| !a.is_empty())) {
+            Some(rules) => json!({ "behavior": "allow", "updatedPermissions": rules }),
+            None => json!({ "behavior": "allow" }),
+        },
+        "deny" => {
+            let note = answer.get("note").and_then(Value::as_str).map(str::trim).unwrap_or("");
+            let message = if note.is_empty() {
+                "The user said no to this from the Tiny Claude Town notifier.".to_string()
+            } else {
+                format!("The user said no to this and wrote: {}", truncate(note, 2000))
+            };
+            json!({ "behavior": "deny", "message": message })
+        }
+        "answers" => {
+            let questions = hook.pointer("/tool_input/questions").and_then(Value::as_array)?;
+            let given = answer.get("answers").and_then(Value::as_object)?;
+            let mut answers = Map::new();
+            // Only questions that were asked, keyed by their exact text.
+            for q in questions {
+                let Some(text) = q.get("question").and_then(Value::as_str) else { continue };
+                if let Some(a) = given.get(text).and_then(Value::as_str).filter(|a| !a.trim().is_empty()) {
+                    answers.insert(text.to_string(), Value::String(truncate(a, 2000)));
+                }
+            }
+            if answers.is_empty() {
+                return None;
+            }
+            json!({ "behavior": "allow", "updatedInput": { "questions": questions, "answers": answers } })
+        }
+        _ => return None,
+    };
+    Some(json!({ "hookSpecificOutput": { "hookEventName": "PermissionRequest", "decision": decision } }))
 }
 
 fn start_hook_listener(app: AppHandle, path: PathBuf) {
@@ -128,9 +288,27 @@ fn start_hook_listener(app: AppHandle, path: PathBuf) {
                 let mut values =
                     serde_json::Deserializer::from_reader(BufReader::new(&stream))
                         .into_iter::<Value>();
-                if let Some(Ok(v)) = values.next() {
-                    let _ = app.emit("claude-event", slim(&v));
+                let Some(Ok(v)) = values.next() else { return };
+                let waits = v.get("wait").and_then(Value::as_bool) == Some(true)
+                    && v.pointer("/hook/hook_event_name").and_then(Value::as_str) == Some("PermissionRequest");
+                if !waits {
+                    let _ = app.emit("claude-event", for_notifier(&v, None));
+                    return;
                 }
+                // Hold the hook open until the notifier answers, or gives up.
+                let state = app.state::<AppState>();
+                let id = state.next_ask.fetch_add(1, Ordering::SeqCst);
+                let (reply, answered) = mpsc::channel();
+                let hook = v.get("hook").cloned().unwrap_or(Value::Null);
+                state.asks.lock().unwrap().insert(id, Ask { hook, reply });
+                let _ = app.emit("claude-event", for_notifier(&v, Some(id)));
+                let answer = answered.recv_timeout(ASK_WAIT).ok().flatten();
+                state.asks.lock().unwrap().remove(&id);
+                if let Some(text) = answer {
+                    let _ = (&stream).write_all(text.as_bytes());
+                    let _ = (&stream).flush();
+                }
+                let _ = stream.shutdown(std::net::Shutdown::Both);
             });
         }
     });
@@ -211,6 +389,7 @@ fn pty_spawn(
     cmd.env("TINY_CLAUDE_TOWN_SOCK", &state.sock_path);
     cmd.env("TINY_CLAUDE_TOWN_SETTINGS", &state.settings_path);
     cmd.env("TINY_CLAUDE_TOWN_TERM", id.to_string());
+    cmd.env("TINY_CLAUDE_TOWN_NOTIFIER", &state.notifier_flag);
     if let Some(resume) = &session {
         cmd.env("TINY_CLAUDE_TOWN_RESUME", resume);
     }
@@ -295,6 +474,94 @@ fn pty_kill(state: State<AppState>, id: u64) {
     if let Some(mut old) = state.sessions.lock().unwrap().remove(&id) {
         let _ = old.killer.kill();
     }
+}
+
+/// Answer a permission request that is waiting on the notifier (see
+/// `decision_for`). Answering one that is already settled does nothing.
+#[tauri::command]
+fn hook_reply(state: State<AppState>, id: u64, answer: Value) {
+    if let Some(ask) = state.asks.lock().unwrap().remove(&id) {
+        let text = decision_for(&ask.hook, &answer).map(|d| d.to_string());
+        let _ = ask.reply.send(text);
+    }
+}
+
+// ---------------------------------------------------------------------------
+// The notifier window
+// ---------------------------------------------------------------------------
+
+/// Width of the notifier, in points, and its gap from the screen's edges.
+const NOTIFIER_WIDTH: f64 = 380.0;
+const NOTIFIER_MARGIN: f64 = 14.0;
+
+fn make_notifier(app: &AppHandle) -> tauri::Result<()> {
+    let window = tauri::WebviewWindowBuilder::new(app, "notifier", tauri::WebviewUrl::App("notifier.html".into()))
+        .title("Tiny Claude Town")
+        .inner_size(NOTIFIER_WIDTH, 120.0)
+        .decorations(false)
+        .transparent(true)
+        .shadow(false)
+        .always_on_top(true)
+        .visible_on_all_workspaces(true)
+        .skip_taskbar(true)
+        .resizable(false)
+        .focused(false)
+        .visible(false)
+        .build()?;
+    let _ = window.set_background_color(Some(tauri::window::Color(0, 0, 0, 0)));
+    Ok(())
+}
+
+/// Show the notifier at this height in the top-right corner of the screen
+/// the town is on, or hide it (height 0). It comes up without taking focus
+/// from whatever you are working in.
+#[tauri::command]
+fn notifier_show(app: AppHandle, height: f64) -> Result<(), String> {
+    let window = app.get_webview_window("notifier").ok_or("no notifier window")?;
+    if height <= 0.0 {
+        return window.hide().map_err(|e| e.to_string());
+    }
+    let monitor = app
+        .get_webview_window("main")
+        .and_then(|w| w.current_monitor().ok().flatten())
+        .or_else(|| window.primary_monitor().ok().flatten())
+        .ok_or("no screen")?;
+    let scale = monitor.scale_factor();
+    let area = monitor.work_area();
+    let (left, top) = (area.position.x as f64 / scale, area.position.y as f64 / scale);
+    let (w, h) = (area.size.width as f64 / scale, area.size.height as f64 / scale);
+    let height = height.min(h - 2.0 * NOTIFIER_MARGIN).max(40.0);
+    window.set_size(tauri::LogicalSize::new(NOTIFIER_WIDTH, height)).map_err(|e| e.to_string())?;
+    window
+        .set_position(tauri::LogicalPosition::new(left + w - NOTIFIER_WIDTH - NOTIFIER_MARGIN, top + NOTIFIER_MARGIN))
+        .map_err(|e| e.to_string())?;
+    if !window.is_visible().unwrap_or(false) {
+        window.show().map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+/// The town's notifier was switched on or off in Settings: keep the flag file
+/// (see `AppState::notifier_flag`) in step.
+#[tauri::command]
+fn notifier_enabled(state: State<AppState>, on: bool) -> Result<(), String> {
+    if on {
+        fs::write(&state.notifier_flag, "on\n").map_err(|e| e.to_string())
+    } else {
+        match fs::remove_file(&state.notifier_flag) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e.to_string()),
+            _ => Ok(()),
+        }
+    }
+}
+
+/// Bring the town's window to the front, from the notifier.
+#[tauri::command]
+fn focus_town(app: AppHandle) -> Result<(), String> {
+    let window = app.get_webview_window("main").ok_or("no town window")?;
+    let _ = window.unminimize();
+    window.show().map_err(|e| e.to_string())?;
+    window.set_focus().map_err(|e| e.to_string())
 }
 
 // ---------------------------------------------------------------------------
@@ -638,11 +905,145 @@ fn app_memory() -> Option<u64> {
 /// One thing the machine needs for the app to work, and whether it is there.
 #[derive(Serialize)]
 struct Check {
-    /// "shell", "claude" or "sessions".
+    /// "shell", "claude", "sessions" or "notifier".
     id: &'static str,
     ok: bool,
     /// What was found, or what went wrong.
     detail: String,
+    /// A script the app can put right itself (see `quiet_notifier`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fix: Option<String>,
+}
+
+// ---------------------------------------------------------------------------
+// Other notifiers. Someone may already have a hook of their own that pops up
+// when Claude stops or asks (in ~/.claude/settings.json). Inside the town it
+// would pop up as well as the town's notifier, unless its script checks the
+// file named by TINY_CLAUDE_TOWN_NOTIFIER, which exists while the town's
+// notifier is on. The title screen checks for this and can add that check.
+// ---------------------------------------------------------------------------
+
+/// The line that keeps another notifier quiet for the town's sessions.
+const QUIET_LINE: &str = "[ -n \"$TINY_CLAUDE_TOWN_NOTIFIER\" ] && [ -f \"$TINY_CLAUDE_TOWN_NOTIFIER\" ] && exit 0  # Tiny Claude Town's own notifier is on: stay quiet for its sessions";
+/// What shows a script already has the line (or one like it).
+const QUIET_MARK: &str = "TINY_CLAUDE_TOWN_NOTIFIER";
+
+/// A hook in the user's Claude settings that tells them about a session.
+#[derive(Debug)]
+struct OtherNotifier {
+    command: String,
+    /// The shell script it runs, when it runs one.
+    script: Option<PathBuf>,
+    /// Already quiet for the town's sessions.
+    quiet: bool,
+}
+
+fn home_dir() -> Option<PathBuf> {
+    std::env::var_os("HOME").map(PathBuf::from)
+}
+
+/// The shell script a hook command runs, if it is one: the first word that
+/// is a file ending in .sh, .bash or .zsh, or starting with a shell's `#!`.
+fn script_of(command: &str, home: &Path) -> Option<PathBuf> {
+    for word in command.split_whitespace() {
+        let word = word.trim_matches(|c| c == '"' || c == '\'' || c == ';');
+        let path = ["~/", "$HOME/", "${HOME}/"]
+            .iter()
+            .find_map(|start| word.strip_prefix(start).map(|rest| home.join(rest)))
+            .unwrap_or_else(|| PathBuf::from(word));
+        if !path.is_absolute() || !path.is_file() {
+            continue;
+        }
+        let named = path.extension().is_some_and(|x| x == "sh" || x == "bash" || x == "zsh");
+        let first = read_part(&path, 200, false);
+        let shebang = first.lines().next().is_some_and(|l| l.starts_with("#!") && l.contains("sh"));
+        let interpreter = path.starts_with("/bin") || path.starts_with("/usr") || path.starts_with("/opt");
+        if !interpreter && (named || shebang) {
+            return Some(path);
+        }
+    }
+    None
+}
+
+/// The hooks in the user's Claude settings that fire when a session stops,
+/// asks for permission or waits: the ones that notify. Read-only.
+fn other_notifiers() -> Vec<OtherNotifier> {
+    let (Ok(projects), Some(home)) = (projects_dir(), home_dir()) else { return Vec::new() };
+    let Some(dir) = projects.parent() else { return Vec::new() };
+    let Ok(text) = fs::read_to_string(dir.join("settings.json")) else { return Vec::new() };
+    let Ok(settings) = serde_json::from_str::<Value>(&text) else { return Vec::new() };
+    let mut found: Vec<OtherNotifier> = Vec::new();
+    for event in ["Notification", "Stop", "PermissionRequest"] {
+        let groups = settings.pointer(&format!("/hooks/{event}")).and_then(Value::as_array);
+        for group in groups.into_iter().flatten() {
+            for hook in group.get("hooks").and_then(Value::as_array).into_iter().flatten() {
+                let Some(command) = hook.get("command").and_then(Value::as_str) else { continue };
+                if found.iter().any(|f| f.command == command) {
+                    continue;
+                }
+                let script = script_of(command, &home);
+                let quiet = match &script {
+                    Some(path) => fs::read_to_string(path).is_ok_and(|t| t.contains(QUIET_MARK)),
+                    None => command.contains(QUIET_MARK),
+                };
+                found.push(OtherNotifier { command: command.to_string(), script, quiet });
+            }
+        }
+    }
+    found
+}
+
+/// A script's text with the quiet line put in, right after its `#!` line.
+fn with_quiet_line(text: &str) -> String {
+    let line = format!("{QUIET_LINE}\n");
+    match text.split_once('\n') {
+        Some((first, rest)) if first.starts_with("#!") => format!("{first}\n{line}{rest}"),
+        _ if text.starts_with("#!") => format!("{text}\n{line}"),
+        _ => format!("{line}{text}"),
+    }
+}
+
+/// How the user's own notifiers stand with the town's.
+fn notifier_check() -> Check {
+    let all = other_notifiers();
+    let name = |n: &OtherNotifier| match &n.script {
+        Some(p) => p.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default(),
+        None => truncate(&n.command, 40),
+    };
+    let loud: Vec<&OtherNotifier> = all.iter().filter(|n| !n.quiet).collect();
+    let (ok, detail) = if all.is_empty() {
+        (true, "only the town's".to_string())
+    } else if loud.is_empty() {
+        let names: Vec<String> = all.iter().map(name).collect();
+        (true, format!("{} stays quiet for town sessions", names.join(", ")))
+    } else {
+        let names: Vec<String> = loud.iter().map(|n| name(n)).collect();
+        (false, format!("{} would pop up too", names.join(", ")))
+    };
+    let fix = loud.iter().find_map(|n| n.script.as_ref()).map(|p| p.to_string_lossy().into_owned());
+    Check { id: "notifier", ok, detail, fix }
+}
+
+/// Add the quiet line to one of the user's notifier scripts. Only a script
+/// that a notifier hook in their Claude settings runs, and that does not
+/// have the line yet. A copy of it as it was is kept beside it first
+/// (`<name>.bak-tiny-claude-town`), unless one is there already.
+#[tauri::command(async)]
+fn quiet_notifier(path: String) -> Result<(), String> {
+    let target = PathBuf::from(&path);
+    let known = other_notifiers().into_iter().any(|n| !n.quiet && n.script.as_deref() == Some(target.as_path()));
+    if !known {
+        return Err("that is not a notifier script from your Claude settings".into());
+    }
+    let text = fs::read_to_string(&target).map_err(|e| e.to_string())?;
+    let mut backup = target.clone().into_os_string();
+    backup.push(".bak-tiny-claude-town");
+    let backup = PathBuf::from(backup);
+    if !backup.exists() {
+        fs::write(&backup, &text).map_err(|e| format!("could not keep a copy first: {e}"))?;
+    }
+    // Written in place, so the file keeps its permissions.
+    fs::write(&target, with_quiet_line(&text)).map_err(|e| e.to_string())
 }
 
 /// Ask the login shell whether it can find `claude`, the same way a terminal
@@ -695,8 +1096,8 @@ fn check_ready() -> Vec<Check> {
         (count, projects.len())
     });
     vec![
-        Check { id: "shell", ok: shell_ok, detail: if shell_ok { shell.clone() } else { format!("{shell} does not exist") } },
-        Check { id: "claude", ok: claude.is_ok(), detail: claude.unwrap_or_else(|e| e) },
+        Check { id: "shell", ok: shell_ok, detail: if shell_ok { shell.clone() } else { format!("{shell} does not exist") }, fix: None },
+        Check { id: "claude", ok: claude.is_ok(), detail: claude.unwrap_or_else(|e| e), fix: None },
         Check {
             id: "sessions",
             ok: matches!(sessions, Ok((n, _)) if n > 0),
@@ -705,7 +1106,9 @@ fn check_ready() -> Vec<Check> {
                 Ok((n, projects)) => format!("{n} in {projects} project{}", if projects == 1 { "" } else { "s" }),
                 Err(e) => e,
             },
+            fix: None,
         },
+        notifier_check(),
     ]
 }
 
@@ -715,6 +1118,7 @@ pub fn run() {
     let tmp = std::env::temp_dir();
     let sock_path = tmp.join(format!("tiny-claude-town-{pid}.sock"));
     let settings_path = tmp.join(format!("tiny-claude-town-{pid}.json"));
+    let notifier_flag = tmp.join(format!("tiny-claude-town-{pid}.notifier"));
 
     if let Err(e) = std::fs::write(&settings_path, hook_settings().to_string()) {
         eprintln!("tiny-claude-town: cannot write hook settings: {e}");
@@ -727,9 +1131,15 @@ pub fn run() {
             next_id: AtomicU64::new(1),
             sock_path: sock_path.clone(),
             settings_path,
+            notifier_flag,
+            asks: Mutex::new(HashMap::new()),
+            next_ask: AtomicU64::new(1),
         })
         .setup(move |app| {
             start_hook_listener(app.handle().clone(), sock_path);
+            if let Err(e) = make_notifier(app.handle()) {
+                eprintln!("tiny-claude-town: cannot make the notifier window: {e}");
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -743,17 +1153,33 @@ pub fn run() {
             village_seed,
             session_stats,
             app_memory,
-            check_ready
+            check_ready,
+            hook_reply,
+            notifier_show,
+            notifier_enabled,
+            quiet_notifier,
+            focus_town
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application");
 
     app.run(|handle, event| {
+        // Closing the town closes the notifier with it.
+        if let RunEvent::WindowEvent { label, event: tauri::WindowEvent::CloseRequested { .. }, .. } = &event {
+            if label == "main" {
+                handle.exit(0);
+            }
+        }
         if let RunEvent::Exit = event {
             let state = handle.state::<AppState>();
             kill_all(&state);
             let _ = std::fs::remove_file(&state.sock_path);
             let _ = std::fs::remove_file(&state.settings_path);
+            let _ = std::fs::remove_file(&state.notifier_flag);
+            // Any hook still waiting lets the terminal decide.
+            for (_, ask) in state.asks.lock().unwrap().drain() {
+                let _ = ask.reply.send(None);
+            }
         }
     });
 }
@@ -778,6 +1204,8 @@ mod tests {
             );
             assert_eq!(p.sessions, sessions.len());
         }
+        let notifier = notifier_check();
+        println!("notifier check: ok {}, {}, can fix: {}", notifier.ok, notifier.detail, notifier.fix.is_some());
         assert!(list_sessions("../x".into()).is_err());
         assert!(village_seed("../x".into(), false).is_err());
     }
@@ -799,6 +1227,58 @@ mod tests {
         let command = hook_settings()["hooks"]["Stop"][0]["hooks"][0]["command"].as_str().unwrap().to_string();
         assert!(command.contains("TINY_CLAUDE_TOWN_TERM") && command.contains("nc -U"));
         assert!(session_name("0a1b-22") && !session_name("../x") && !session_name("a b"));
+    }
+
+    #[test]
+    fn notifier_answers_become_hook_decisions() {
+        let hook = json!({
+            "hook_event_name": "PermissionRequest", "tool_name": "Bash",
+            "tool_input": { "command": "npm test" },
+            "permission_suggestions": [{ "type": "addRules", "rules": [{ "toolName": "Bash", "ruleContent": "npm test:*" }], "behavior": "allow", "destination": "localSettings" }]
+        });
+        let d = |a: Value| decision_for(&hook, &a).map(|v| v["hookSpecificOutput"]["decision"].clone());
+        assert_eq!(d(json!({ "kind": "allow" })).unwrap(), json!({ "behavior": "allow" }));
+        assert_eq!(d(json!({ "kind": "always" })).unwrap()["updatedPermissions"], hook["permission_suggestions"]);
+        let no = d(json!({ "kind": "deny", "note": "use pnpm" })).unwrap();
+        assert_eq!(no["behavior"], "deny");
+        assert!(no["message"].as_str().unwrap().contains("use pnpm"));
+        assert!(d(json!({ "kind": "pass" })).is_none());
+        assert_eq!(suggestion_summary(hook.get("permission_suggestions")), "npm test:*");
+
+        let ask = json!({ "tool_name": "AskUserQuestion", "tool_input": { "questions": [
+            { "question": "Which colour?", "header": "Colour", "multiSelect": false, "options": [{ "label": "Red" }, { "label": "Blue" }] }
+        ]}});
+        let out = decision_for(&ask, &json!({ "kind": "answers", "answers": { "Which colour?": "Blue", "Not asked?": "x" } })).unwrap();
+        let decision = &out["hookSpecificOutput"]["decision"];
+        assert_eq!(decision["updatedInput"]["answers"], json!({ "Which colour?": "Blue" }));
+        assert_eq!(decision["updatedInput"]["questions"], ask["tool_input"]["questions"]);
+        assert!(decision_for(&ask, &json!({ "kind": "answers", "answers": {} })).is_none());
+
+        let settings = hook_settings();
+        let command = settings["hooks"]["PermissionRequest"][0]["hooks"][0]["command"].as_str().unwrap();
+        assert!(command.contains("\"wait\":true") && command.contains("nc -U"));
+        assert!(last_reply("/etc/passwd").is_none());
+    }
+
+    #[test]
+    fn other_notifiers_are_found_and_quietened() {
+        let dir = std::env::temp_dir().join(format!("tiny-claude-town-quiet-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("notify.sh");
+        fs::write(&script, "#!/bin/bash\necho hi\n").unwrap();
+        assert_eq!(script_of(&format!("bash {}", script.display()), &dir), Some(script.clone()));
+        assert_eq!(script_of("bash ~/notify.sh --flag", &dir), Some(script.clone()));
+        assert_eq!(script_of("osascript -e 'display notification'", &dir), None);
+        assert_eq!(script_of("/bin/bash", &dir), None);
+
+        let quiet = with_quiet_line("#!/bin/bash\necho hi\n");
+        assert!(quiet.starts_with("#!/bin/bash\n[ -n \"$TINY_CLAUDE_TOWN_NOTIFIER\" ]"));
+        assert!(quiet.ends_with("exit 0  # Tiny Claude Town's own notifier is on: stay quiet for its sessions\necho hi\n"));
+        assert!(with_quiet_line("echo hi\n").starts_with("[ -n "));
+        assert!(with_quiet_line("#!/bin/sh").starts_with("#!/bin/sh\n[ -n "));
+        // Only scripts that a notifier hook in the user's settings runs.
+        assert!(quiet_notifier(script.display().to_string()).is_err());
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

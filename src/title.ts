@@ -155,15 +155,23 @@ function paint(ctx: CanvasRenderingContext2D, w: number, h: number, now: number)
 // What the machine needs
 // ---------------------------------------------------------------------------
 
-type Check = { id: string; ok: boolean; detail: string };
+/** `fix`: a script the app can put right itself, with the button under the row. */
+type Check = { id: string; ok: boolean; detail: string; fix?: string };
 
 /** For each check: its name, and what to do when it fails. */
 const CHECKS: Record<string, { label: string; fix: string }> = {
   claude: { label: "Claude Code", fix: "Install Claude Code and check that `claude` runs in your terminal. Until then, terminals here cannot start." },
   shell: { label: "Login shell", fix: "Set SHELL to a shell that exists, such as /bin/zsh." },
   sessions: { label: "Stored sessions", fix: "Run `claude` in a project once. Its sessions then show up here as villagers." },
+  notifier: {
+    label: "Notifier",
+    fix: "Your own notifier hook would pop up as well as the town's cards. Add the line from the README to the top of its script, so it stays quiet for the town's sessions.",
+  },
 };
-const ORDER = ["claude", "shell", "sessions"];
+const ORDER = ["claude", "shell", "sessions", "notifier"];
+
+/** What the notifier row says when the app can add that line itself. */
+const QUIET_FIX = "Your own notifier would pop up as well as the town's cards. The town can add one line to the top of its script, so it stays quiet for the town's sessions and works as before everywhere else. A copy of the script as it is now is kept beside it.";
 
 // ---------------------------------------------------------------------------
 // The screen
@@ -235,7 +243,28 @@ export function startTitle(openList: () => void): { show: () => void } {
       const row = el("div", `title-check ${result.ok ? "ok" : "bad"}`);
       row.append(el("span", "title-mark", result.ok ? "OK" : "!"), el("span", "title-what", CHECKS[id].label), el("span", "title-detail", result.detail));
       checks.append(row);
-      if (!result.ok) checks.append(el("p", "title-fix", CHECKS[id].fix));
+      if (result.ok) continue;
+      if (!result.fix) {
+        checks.append(el("p", "title-fix", CHECKS[id].fix));
+        continue;
+      }
+      // The app can put this one right: say what it would change, and offer to.
+      const script = result.fix;
+      const fix = el("div", "title-fix");
+      const go = el("button", "title-again title-fix-go", "Make it quiet in town");
+      go.title = script;
+      go.addEventListener("click", async () => {
+        go.disabled = true;
+        try {
+          await invoke("quiet_notifier", { path: script });
+          void check();
+        } catch (e) {
+          go.disabled = false;
+          fix.append(el("p", "title-fix-error", `Could not change it: ${e}`));
+        }
+      });
+      fix.append(el("p", "title-fix-text", QUIET_FIX), go);
+      checks.append(fix);
     }
     const missing = found.filter((c) => !c.ok).length;
     verdict.textContent = missing ? `${missing} thing${missing === 1 ? "" : "s"} to sort out. You can still look around.` : "This machine is ready.";

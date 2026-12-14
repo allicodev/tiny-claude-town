@@ -230,10 +230,8 @@ export function startPost(open: (term: number) => void) {
       case "reply": {
         const text = a.text.trim();
         if (!text) return;
-        // The text, then Enter on its own, so it is submitted rather than pasted as a new line.
-        void invoke("pty_write", { id: card.term, data: text }).then(() =>
-          window.setTimeout(() => void invoke("pty_write", { id: card.term, data: "\r" }), 80),
-        );
+        // The backend types it and presses Enter: timers here can stall while the town is in the background.
+        void invoke("pty_submit", { id: card.term, text });
         break;
       }
       case "allow":

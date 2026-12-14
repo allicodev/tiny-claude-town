@@ -3,6 +3,24 @@
 A list of improvements to pick from in the future. Nothing here is started yet.
 Suggested next three: **1**, **5** and **14**.
 
+## Bugs
+
+Reported on 2026-12-14, to fix later. The "lead" lines are unconfirmed
+guesses at the cause, not findings.
+
+- **B1. Shift+Enter does not make a new line in the terminal.** It submits
+  like a plain Enter instead.
+  Lead: the terminal sends the same character for both keys; it may need its
+  own key handler for Shift+Enter.
+- **B2. The notifier needs two clicks to respond.** The first click on a card
+  does nothing; only the second one works.
+  Lead: the notifier window opens without focus, so the first click may only
+  be focusing the window.
+- **B3. The notifier appears while the town is the focused window.** No card
+  should show when Tiny Claude Town is already in front.
+  Lead: "done" and "waiting" cards check focus, but permission and question
+  cards are shown regardless.
+
 ## Your idea
 
 1. **Summary of previous work per project.** Keep a running log of what Claude

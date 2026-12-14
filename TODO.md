@@ -3,6 +3,24 @@
 A list of improvements to pick from in the future. Nothing here is started yet.
 Suggested next three: **1**, **5** and **14**.
 
+## Bugs
+
+Reported on 2026-12-14, to fix later. The "lead" lines are unconfirmed
+guesses at the cause, not findings.
+
+- **B1. Shift+Enter does not make a new line in the terminal.** It submits
+  like a plain Enter instead.
+  Lead: the terminal sends the same character for both keys; it may need its
+  own key handler for Shift+Enter.
+- **B2. The notifier needs two clicks to respond.** The first click on a card
+  does nothing; only the second one works.
+  Lead: the notifier window opens without focus, so the first click may only
+  be focusing the window.
+- **B3. The notifier appears while the town is the focused window.** No card
+  should show when Tiny Claude Town is already in front.
+  Lead: "done" and "waiting" cards check focus, but permission and question
+  cards are shown regardless.
+
 ## Your idea
 
 1. **Summary of previous work per project.** Keep a running log of what Claude
@@ -11,6 +29,15 @@ Suggested next three: **1**, **5** and **14**.
    show a short "Last time…" recap, plus a suggested next step drawn from
    that history (unfinished tasks, failing tests, open TODOs). That way every
    session starts with the context of the one before.
+
+22. **A note per session.** Let you write a short note on each session
+    (villager), for example what it is for, where it stopped or what to do
+    next. Details below are suggestions, not decided:
+    - Write and edit it in the profile modal; show it on the villager's card
+      and in the left panel's session list.
+    - Keep it in the app's own storage or the `.tiny-claude-town` file, keyed
+      by session id, never in Claude's transcripts or settings.
+    - It could feed the "Last time…" recap in idea 1.
 
 ## Notifier
 
@@ -65,3 +92,40 @@ Suggested next three: **1**, **5** and **14**.
     versions from GitHub releases.
 19. **Build-copy cleanup.** An `npm run build:clean` script that deletes the
     old bundle before building.
+
+## VS Code extension
+
+Not built or tested yet; the notes below are from the VS Code extension API
+as understood on 2026-12-14, so confirm each one before relying on it.
+
+20. **Tiny Claude Town as a VS Code extension.** A second shell around the
+    same front end, beside the Tauri app (which stays the main product).
+    - **Shared front end.** The village, panels, profile modal are plain
+      TypeScript on a canvas and can run in a webview. Put a small adapter
+      where the front end calls `invoke(...)`: Tauri on one side, the
+      extension on the other.
+    - **Backend port.** Rewrite `lib.rs` (session reader, stats, hook
+      listener, seed file) in TypeScript inside the extension.
+    - **Lost in the extension:** the pixel notifier over other apps (only
+      VS Code's plain toasts are possible), and one window showing many
+      projects (a VS Code window is tied to one folder).
+    - **Memory:** hidden webviews are paused; keeping the village alive when
+      hidden costs extra RAM.
+21. **Village in the terminal area.** Your idea: opening the terminal shows
+    the village straight away.
+    - **"Town" tab in the bottom panel**, next to Terminal. The built-in
+      Terminal tab cannot be removed or replaced, so the village sits beside
+      it; drag the two side by side once (check VS Code allows that layout).
+    - **No project picker.** Use the open workspace folder (each worktree is
+      its own folder), or look for `.claude` / `.tiny-claude-town`. Skip the
+      title screen and project list.
+    - **Real VS Code terminals.** A villager's Terminal button opens a VS
+      Code terminal resumed on that session, instead of the app's own right
+      panel. Avoid embedding a terminal in the webview: it needs a native
+      pty module that VS Code does not officially offer to extensions.
+    - **Every terminal reports to the village.** Add the hook environment
+      variables and a `PATH` entry with a small `claude` wrapper to all
+      terminals in the workspace, so a hand-started `claude` drives its
+      villager without touching the user's Claude settings.
+    - **Shortcut.** Bind a key to the Town tab and open it at startup
+      (taking over `` Ctrl+` `` means overriding a built-in shortcut).

@@ -445,6 +445,20 @@ fn pty_write(state: State<AppState>, id: u64, data: String) -> Result<(), String
     Ok(())
 }
 
+/// Types a reply into a session and then presses Enter on its own, so Claude
+/// submits it instead of taking Enter as part of a paste. The pause runs here,
+/// not in a page timer: the town's page is in the background when a notifier
+/// card is answered, and macOS can hold its timers until the window is shown.
+#[tauri::command]
+fn pty_submit(app: AppHandle, id: u64, text: String) -> Result<(), String> {
+    pty_write(app.state::<AppState>(), id, text)?;
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(80));
+        let _ = pty_write(app.state::<AppState>(), id, "\r".into());
+    });
+    Ok(())
+}
+
 #[tauri::command]
 fn pty_resize(state: State<AppState>, id: u64, cols: u16, rows: u16) -> Result<(), String> {
     if let Some(session) = state.sessions.lock().unwrap().get(&id) {
@@ -1145,6 +1159,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             pty_spawn,
             pty_write,
+            pty_submit,
             pty_resize,
             pty_kill,
             pty_kill_all,

@@ -23,8 +23,10 @@ The "lead" lines are unconfirmed guesses at the cause, not findings.
 - **B4. An answered notifier card does not open the right repo.** After a
   card is answered, the town should come forward showing the project that
   card's session belongs to, not whichever project was open before.
-- **B5. Cmd+Backspace does not erase the line in the terminal.** It should
-  clear the line being typed, as it does in other Mac terminals.
+- **B5. Cmd+Backspace erases one letter, not the line, in the terminal.**
+  It acts like a plain Backspace. It should clear the whole line being
+  typed, as it does in other Mac terminals. Option+Backspace already works,
+  erasing one word at a time.
   Lead: like B1, the terminal may need its own key handler that sends the
   "erase line" character for this key.
 

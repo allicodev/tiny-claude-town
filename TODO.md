@@ -1,9 +1,31 @@
 # Tiny Claude Town: ideas for later
 
-A list of improvements to pick from in the future. Nothing here is started yet.
-Suggested next three: **1**, **5** and **14**.
+A list of improvements to pick from in the future. What is built is listed
+under "Done". Still open: **17**, the art touch-ups **23** to **25**, then
+**20** and **21** (the VS Code extension comes last).
 
-## Bugs
+## Done on 2026-12-18
+
+Bugs B1 to B5, and ideas 1, 2 to 8, 9, 10, 11 to 13, 15, 16, 18 and 19,
+are built (not yet tried by hand in the app). Notes for trying them:
+
+- **B1/B5:** Shift+Enter sends Esc then Return (Claude Code's new line);
+  Cmd+Backspace sends Ctrl+U.
+- **B2:** the notifier window takes the first click.
+- **B3:** the backend refuses to show the notifier while the town is the
+  focused window, unless the hotkey or the menu bar icon asks.
+- **B4:** opening or answering a card switches the town to that card's
+  project and terminal, and brings the town forward.
+- **18:** needs a first release tagged on GitHub, and the secret
+  `TAURI_SIGNING_PRIVATE_KEY` (see README, Run). The key pair is in
+  `~/.tauri/`; keep the private key safe.
+
+Also built on 2026-12-18: **14** (terminals survive a reload of the page:
+the backend keeps them and their recent output, and the page takes them up
+again) and **22** (session notes: the profile's Notes tab; Claude adds notes
+and reminders there when asked, a reminder comes as a card when due).
+
+## Bugs (fixed, see above)
 
 Reported on 2026-12-14 (B1 to B3) and 2026-12-15 (B4, B5), to fix later.
 The "lead" lines are unconfirmed guesses at the cause, not findings.
@@ -101,6 +123,36 @@ The "lead" lines are unconfirmed guesses at the cause, not findings.
     versions from GitHub releases.
 19. **Build-copy cleanup.** An `npm run build:clean` script that deletes the
     old bundle before building.
+
+## Pixel art touch-ups
+
+Set aside on 2026-12-18, after the art was redrawn as fine pictures and the
+villagers were rebuilt from parts.
+
+23. **Villager fixes** (`src/villager.ts`):
+    - Sitting seen from the front or back reads as a crouch: the legs are
+      too short, and short villagers show almost no shin.
+    - The balding style from the front, and pigtails in the portrait, can
+      look like earmuffs.
+    - The high ponytail from the front is a small loop and hard to read.
+    - A full beard in the same colour as swept hair leaves only a small
+      window for the face.
+    - Facing left is a mirror, so a satchel and a side ponytail swap sides.
+    - Hair ties use the hat colour even with no hat.
+    - Villagers in tall hats show only a thin strip of shoulders in the
+      portrait.
+    - The work pose always holds a mallet; a tool for each job (watering
+      can, rod, pitchfork) would read better.
+24. **Other art fixes** (`scripts/make-*.mjs`):
+    - The dog's chest looks like a bib; the pig is plain.
+    - The fish and cheese on the market stalls are hard to read.
+    - Afro curls look like chain mail.
+    - Ground tiles have one variant each and repeat faintly; add variants.
+    - The title screen's sun, clouds and hills are still blocky next to the
+      new art (`src/title.ts`).
+25. **Startup and memory.** All 76 pictures are decoded before the town
+    starts; decoding only what a village uses, and freeing the PNGs once
+    drawn, would start faster and use less memory.
 
 ## VS Code extension
 

@@ -2292,3 +2292,750 @@ body.right-hidden .scene-stats {
 .tutorial-buttons button[hidden] {
   display: none;
 }
+
+/* ---------- Settings: lists to pick from ---------- */
+.settings-select {
+  flex: none;
+  min-width: 96px;
+  border: none;
+  padding: 3px 6px 5px;
+  background: #fff3d1;
+  color: var(--ink);
+  font-family: var(--ui-font), Menlo, monospace;
+  font-size: 18px;
+  cursor: pointer;
+  box-shadow: var(--frame);
+}
+
+/* ---------- Title screen: why a check failed, updates ---------- */
+.title-how {
+  position: relative;
+  margin: 0 0 6px 40px;
+}
+
+.title-how-text {
+  max-height: 140px;
+  margin: 0;
+  overflow: auto;
+  padding: 6px 8px;
+  padding-right: 64px;
+  background: #16141f;
+  color: #e8e3f5;
+  font-family: Menlo, Monaco, "SF Mono", monospace;
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.title-how-copy {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.title-restore {
+  color: var(--ink);
+}
+
+.title-update {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 8px;
+  box-shadow: inset 0 2px 0 0 rgba(74, 47, 24, 0.25);
+}
+
+.title-update[hidden] {
+  display: none;
+}
+
+.title-update-text {
+  margin: 0;
+  color: #2f4f8a;
+}
+
+/* ---------- Project list: recent cards and today ---------- */
+.menu-extras {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.menu-extras .menu-back {
+  margin-left: 0;
+}
+
+/* ---------- "Last time…" over the village ---------- */
+.recap {
+  position: absolute;
+  left: 8px;
+  top: 52px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  width: min(360px, calc(100% - 16px));
+  max-height: calc(100% - 64px);
+  background: var(--parchment);
+  color: var(--ink);
+  box-shadow: var(--frame), var(--frame-drop);
+  animation: recap-in 200ms steps(5, end);
+}
+
+@keyframes recap-in {
+  from {
+    transform: translateY(-12px);
+    opacity: 0;
+  }
+}
+
+.recap-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 8px 6px;
+  background: #3f6fa8;
+  color: #fff8e6;
+  box-shadow: inset 0 calc(-1 * var(--px)) 0 0 var(--wood-dark);
+}
+
+.recap-title {
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.recap-close {
+  border: none;
+  padding: 0 6px 2px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.recap-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  overflow: auto;
+  padding: 8px 10px 10px;
+  line-height: 1.15;
+}
+
+.recap-body p {
+  margin: 0;
+}
+
+.recap-session {
+  font-size: 1.1em;
+}
+
+.recap-when,
+.recap-earlier {
+  opacity: 0.7;
+}
+
+.recap-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin: 0;
+  padding-left: 16px;
+}
+
+.recap-fact.bad {
+  color: #8a2f1c;
+}
+
+.recap-fact.good {
+  color: #2f6a3a;
+}
+
+.recap-reply {
+  display: -webkit-box;
+  overflow: hidden;
+  padding: 4px 8px;
+  background: #fff8e6;
+  font-size: 0.9em;
+  white-space: pre-wrap;
+  cursor: pointer;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  box-shadow: inset 0 0 0 2px rgba(74, 47, 24, 0.25);
+}
+
+.recap-reply.open {
+  display: block;
+}
+
+.recap-next {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 8px;
+  background: #fde2b0;
+  box-shadow: inset 0 0 0 2px #c9892b;
+}
+
+.recap-next-label {
+  flex: none;
+  padding: 0 6px 2px;
+  background: #c9892b;
+  color: #fff8e6;
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+.recap-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.recap-go {
+  border: none;
+  padding: 4px 10px 6px;
+  background: #8ad06a;
+  color: var(--ink);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  box-shadow: var(--frame), var(--frame-drop);
+}
+
+.recap-go:active {
+  transform: translateY(var(--px));
+  box-shadow: var(--frame);
+}
+
+/* ---------- Recent cards and the daily summary ---------- */
+.recent-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.recent-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  background: #fff8e6;
+  box-shadow: inset 0 0 0 2px rgba(74, 47, 24, 0.25);
+}
+
+.recent-item p {
+  margin: 0;
+}
+
+.recent-top {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.recent-tag {
+  flex: none;
+  padding: 0 6px 2px;
+  background: #4f8f58;
+  color: #fff8e6;
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 10px;
+  text-transform: uppercase;
+}
+
+.recent-permission .recent-tag {
+  background: #c9892b;
+}
+
+.recent-question .recent-tag {
+  background: #7a62b3;
+}
+
+.recent-waiting .recent-tag {
+  background: #8a7a66;
+}
+
+.recent-summary .recent-tag {
+  background: #3f6fa8;
+}
+
+.recent-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.recent-when {
+  flex: none;
+  margin-left: auto;
+  opacity: 0.7;
+}
+
+.recent-place,
+.recent-text {
+  overflow-wrap: anywhere;
+  opacity: 0.75;
+  font-size: 0.9em;
+}
+
+.recent-outcome {
+  color: #2f4f8a;
+}
+
+.daily-bar {
+  display: flex;
+  height: 10px;
+  margin: 4px 0;
+  background: #e8dcc0;
+}
+
+.daily-work {
+  background: #4f8f58;
+}
+
+.daily-wait {
+  background: #c9892b;
+}
+
+/* More buttons in the bar now: let it wrap on a narrow village. */
+.village-bar {
+  flex-wrap: wrap;
+  max-width: calc(100% - 16px);
+}
+
+/* ---------- Session notes (the profile's Notes tab) ---------- */
+.notes-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.notes-form {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notes-text {
+  resize: vertical;
+  min-height: 56px;
+  border: none;
+  padding: 6px 8px;
+  background: #fff8e6;
+  color: var(--ink);
+  font-family: var(--ui-font), Menlo, monospace;
+  font-size: 18px;
+  line-height: 1.1;
+  box-shadow: inset 0 0 0 2px rgba(74, 47, 24, 0.35);
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.notes-text:focus {
+  outline: 2px solid #c9892b;
+}
+
+.notes-when {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.notes-when-label {
+  opacity: 0.75;
+}
+
+.notes-date,
+.notes-time {
+  border: none;
+  padding: 2px 6px 3px;
+  background: #fff8e6;
+  color: var(--ink);
+  font-family: var(--ui-font), Menlo, monospace;
+  font-size: 17px;
+  box-shadow: inset 0 0 0 2px rgba(74, 47, 24, 0.35);
+}
+
+.notes-add,
+.notes-delete {
+  border: none;
+  padding: 4px 10px 6px;
+  background: #8ad06a;
+  color: var(--ink);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 11px;
+  cursor: pointer;
+  box-shadow: var(--frame);
+}
+
+.notes-add {
+  margin-left: auto;
+}
+
+.notes-add:disabled {
+  opacity: 0.5;
+}
+
+.notes-delete {
+  margin-left: auto;
+  padding: 2px 8px 4px;
+  background: #e8b4a4;
+}
+
+.notes-delete[data-sure="yes"] {
+  background: #e2584a;
+  color: #fff8e6;
+}
+
+.notes-error {
+  margin: 0;
+  color: #8a2f1c;
+}
+
+.notes-error[hidden] {
+  display: none;
+}
+
+.notes-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.notes-item {
+  padding: 6px 8px 8px;
+  background: #fff8e6;
+  box-shadow: inset 0 0 0 2px rgba(74, 47, 24, 0.25);
+}
+
+.notes-item.due {
+  box-shadow: inset 0 0 0 2px #b0457a;
+}
+
+.notes-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.notes-meta {
+  font-size: 0.85em;
+  opacity: 0.7;
+}
+
+.notes-remind {
+  padding: 0 6px 2px;
+  background: #b0457a;
+  color: #fff8e6;
+  font-size: 0.85em;
+}
+
+.notes-body {
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.session-notes {
+  padding: 0 4px;
+  background: #f0d9e4;
+  color: #7a2c55;
+}
+
+.session-notes.due {
+  background: #b0457a;
+  color: #fff8e6;
+}
+
+.session-notes[hidden] {
+  display: none;
+}
+
+/* ---------- 1.1: the way in, and repos in the left panel ---------- */
+.title-ways {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+}
+
+.title-ways .title-open {
+  flex: 1;
+}
+
+.title-list {
+  padding: 8px 12px 10px;
+  font-size: 13px;
+}
+
+/* Room round the cards for their frames (the first one's top edge too). */
+.list-repos {
+  gap: 14px;
+  padding: 10px 6px 12px;
+}
+
+/* A repo: its home in a little framed landscape, a stripe in its own colour,
+   and what it amounts to. */
+.repo-card {
+  --repo: #4f8f58;
+  position: relative;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  margin: 0;
+  border: none;
+  padding: 8px 10px 9px 14px;
+  background: linear-gradient(to right, var(--repo) 0, var(--repo) 6px, var(--parchment) 6px);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  box-shadow: var(--frame), var(--frame-drop);
+}
+
+.repo-card:hover {
+  background: linear-gradient(to right, var(--repo) 0, var(--repo) 6px, #fff3d1 6px);
+  transform: translateY(-2px);
+  box-shadow: var(--frame), 0 calc(3 * var(--px)) 0 0 rgba(0, 0, 0, 0.35);
+}
+
+.repo-card:active {
+  transform: translateY(var(--px));
+  box-shadow: var(--frame);
+}
+
+.repo-card.going {
+  opacity: 0.7;
+  cursor: progress;
+}
+
+/* The village on show: a gold frame, and a sign. */
+.repo-card.on {
+  background: linear-gradient(to right, var(--repo) 0, var(--repo) 6px, #fff3d1 6px);
+  box-shadow:
+    var(--frame),
+    0 0 0 calc(2 * var(--px)) #f2b33d,
+    var(--frame-drop);
+  cursor: default;
+}
+
+.repo-card.on:hover {
+  transform: none;
+}
+
+.repo-scene {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 58px;
+  height: 52px;
+  overflow: hidden;
+  /* Sky, a far hill, and grass. */
+  background:
+    linear-gradient(to bottom, transparent 0, transparent 70%, #6fbf5a 70%, #6fbf5a 100%),
+    radial-gradient(ellipse 60% 30% at 80% 72%, #8fcf78 0 98%, transparent 100%),
+    linear-gradient(to bottom, #9bd1f6 0, #cdeafb 70%);
+  box-shadow: inset 0 0 0 2px var(--wood-dark);
+}
+
+.repo-scene .pixel-picture {
+  position: relative;
+  margin-bottom: 6px;
+}
+
+.repo-info {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+}
+
+.repo-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.repo-name {
+  min-width: 0;
+  color: var(--ink);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 12px;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  /* Up to two lines, then cut. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+/* A ribbon over the picture of the village on show. */
+.repo-here {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  right: 2px;
+  padding: 0 0 1px;
+  background: #f2b33d;
+  color: var(--wood-dark);
+  font-family: var(--head-font), monospace;
+  font-weight: 700;
+  font-size: 9px;
+  text-align: center;
+  text-transform: uppercase;
+  box-shadow: 0 2px 0 0 var(--wood-dark);
+}
+
+.repo-kind {
+  color: var(--repo);
+  font-size: 0.95em;
+  filter: brightness(0.8);
+}
+
+.repo-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.repo-chip,
+.repo-live {
+  padding: 0 5px 1px;
+  background: rgba(74, 47, 24, 0.12);
+  color: #5a3d26;
+  font-size: 0.85em;
+}
+
+/* Sessions open in terminals: a light, blinking while one is running. */
+.repo-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #d8ecd0;
+  color: #2f6a3a;
+}
+
+.repo-live::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  background: #58a05e;
+}
+
+.repo-live.running {
+  background: #4f8f58;
+  color: #fff8e6;
+}
+
+.repo-live.running::before {
+  background: #c8f5b8;
+  animation: session-blink 1s steps(2, start) infinite;
+}
+
+.repo-live[hidden] {
+  display: none;
+}
+
+.repo-loading {
+  margin: 8px 10px;
+  color: #f3e2b8;
+  opacity: 0.8;
+}
+
+.place-window {
+  width: min(560px, calc(100vw - 32px));
+}
+
+/* ---------- The villager card: portrait, name, job and what they are up to ---------- */
+#stage .agent-card {
+  width: 280px;
+}
+
+#stage .agent-head {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 8px;
+}
+
+#stage .agent-portrait {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  background: linear-gradient(#cfe8f2, #e9f4d8 70%, #b9d98a 70%);
+  box-shadow: inset 0 0 0 2px var(--wood);
+  overflow: hidden;
+}
+
+#stage .agent-portrait[hidden] {
+  display: none;
+}
+
+#stage .agent-portrait canvas {
+  display: block;
+  image-rendering: pixelated;
+}
+
+#stage .agent-who {
+  min-width: 0;
+}
+
+#stage .agent-name {
+  margin-bottom: 2px;
+}
+
+#stage .agent-role,
+#stage .agent-doing {
+  font-size: 0.9em;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#stage .agent-role {
+  color: #8a6a4a;
+}
+
+#stage .agent-doing {
+  color: var(--ink);
+}
+
+#stage .agent-doing.alert {
+  color: #b5452f;
+  font-weight: bold;
+}
+
+#stage .agent-role[hidden],
+#stage .agent-doing[hidden] {
+  display: none;
+}
+
+#stage .agent-body {
+  padding-top: 6px;
+  border-top: 2px dotted #d9c49a;
+}

@@ -1,0 +1,510 @@
+{
+  "barn": {
+    "w": 448,
+    "h": 400,
+    "res": 4,
+    "frames": 1
+  },
+  "barrel": {
+    "w": 64,
+    "h": 72,
+    "res": 4,
+    "frames": 1
+  },
+  "basket": {
+    "w": 64,
+    "h": 56,
+    "res": 4,
+    "frames": 1
+  },
+  "beehive": {
+    "w": 64,
+    "h": 96,
+    "res": 4,
+    "frames": 1
+  },
+  "bell": {
+    "w": 64,
+    "h": 128,
+    "res": 4,
+    "frames": 1
+  },
+  "bench": {
+    "w": 128,
+    "h": 80,
+    "res": 4,
+    "frames": 1
+  },
+  "bin": {
+    "w": 128,
+    "h": 104,
+    "res": 4,
+    "frames": 1
+  },
+  "blanket": {
+    "w": 128,
+    "h": 128,
+    "res": 4,
+    "frames": 1
+  },
+  "board": {
+    "w": 128,
+    "h": 128,
+    "res": 4,
+    "frames": 1
+  },
+  "boat": {
+    "w": 128,
+    "h": 64,
+    "res": 4,
+    "frames": 1
+  },
+  "bush": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 4,
+      "still": 57
+    }
+  },
+  "bush-berry": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 4,
+      "still": 57
+    }
+  },
+  "campfire": {
+    "w": 64,
+    "h": 80,
+    "res": 4,
+    "frames": 3
+  },
+  "chicken": {
+    "w": 56,
+    "h": 56,
+    "res": 4,
+    "frames": 2
+  },
+  "coop": {
+    "w": 256,
+    "h": 224,
+    "res": 4,
+    "frames": 1
+  },
+  "cottage": {
+    "w": 256,
+    "h": 224,
+    "res": 4,
+    "frames": 1
+  },
+  "cow": {
+    "w": 112,
+    "h": 80,
+    "res": 4,
+    "frames": 2
+  },
+  "crate": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1
+  },
+  "crop-cabbage": {
+    "w": 64,
+    "h": 96,
+    "res": 4,
+    "frames": 4
+  },
+  "crop-carrot": {
+    "w": 64,
+    "h": 96,
+    "res": 4,
+    "frames": 4
+  },
+  "crop-corn": {
+    "w": 64,
+    "h": 96,
+    "res": 4,
+    "frames": 4
+  },
+  "crop-pumpkin": {
+    "w": 64,
+    "h": 96,
+    "res": 4,
+    "frames": 4
+  },
+  "crop-tomato": {
+    "w": 64,
+    "h": 96,
+    "res": 4,
+    "frames": 4
+  },
+  "dog": {
+    "w": 88,
+    "h": 64,
+    "res": 4,
+    "frames": 2
+  },
+  "duck": {
+    "w": 64,
+    "h": 48,
+    "res": 4,
+    "frames": 2
+  },
+  "farmhouse": {
+    "w": 384,
+    "h": 416,
+    "res": 4,
+    "frames": 1
+  },
+  "fence-h": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1
+  },
+  "fence-v": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1
+  },
+  "flower-a": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 4,
+      "still": 59
+    }
+  },
+  "flower-b": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 4,
+      "still": 59
+    }
+  },
+  "flower-c": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 4,
+      "still": 59
+    }
+  },
+  "fountain": {
+    "w": 192,
+    "h": 192,
+    "res": 4,
+    "frames": 3
+  },
+  "greenhouse": {
+    "w": 320,
+    "h": 304,
+    "res": 4,
+    "frames": 1
+  },
+  "hammock": {
+    "w": 192,
+    "h": 120,
+    "res": 4,
+    "frames": 1
+  },
+  "hay": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1
+  },
+  "lamp": {
+    "w": 64,
+    "h": 160,
+    "res": 4,
+    "frames": 2
+  },
+  "lamp-glow": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1
+  },
+  "library": {
+    "w": 320,
+    "h": 368,
+    "res": 4,
+    "frames": 1
+  },
+  "lily": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 3
+  },
+  "log": {
+    "w": 64,
+    "h": 56,
+    "res": 4,
+    "frames": 1
+  },
+  "mailbox": {
+    "w": 64,
+    "h": 96,
+    "res": 4,
+    "frames": 1
+  },
+  "pig": {
+    "w": 96,
+    "h": 64,
+    "res": 4,
+    "frames": 2
+  },
+  "reeds": {
+    "w": 64,
+    "h": 96,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 5,
+      "still": 90
+    }
+  },
+  "rock": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1
+  },
+  "scarecrow": {
+    "w": 64,
+    "h": 128,
+    "res": 4,
+    "frames": 1
+  },
+  "sheep": {
+    "w": 96,
+    "h": 72,
+    "res": 4,
+    "frames": 2
+  },
+  "silo": {
+    "w": 128,
+    "h": 288,
+    "res": 4,
+    "frames": 1
+  },
+  "stall": {
+    "w": 192,
+    "h": 192,
+    "res": 4,
+    "frames": 1
+  },
+  "stall-b": {
+    "w": 192,
+    "h": 192,
+    "res": 4,
+    "frames": 1
+  },
+  "stall-c": {
+    "w": 192,
+    "h": 192,
+    "res": 4,
+    "frames": 1
+  },
+  "stall-d": {
+    "w": 192,
+    "h": 192,
+    "res": 4,
+    "frames": 1
+  },
+  "stump": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1
+  },
+  "tallgrass": {
+    "w": 64,
+    "h": 64,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 5,
+      "still": 60
+    }
+  },
+  "tent": {
+    "w": 128,
+    "h": 128,
+    "res": 4,
+    "frames": 1
+  },
+  "tile-dirt": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tile-grass-0": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tile-grass-1": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tile-grass-2": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tile-grass-3": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tile-planks": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tile-sand": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tile-soil": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tile-stone": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tile-water": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 1
+  },
+  "tree-apple": {
+    "w": 192,
+    "h": 256,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 6,
+      "still": 200
+    }
+  },
+  "tree-fruit": {
+    "w": 128,
+    "h": 192,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 6,
+      "still": 147
+    }
+  },
+  "tree-maple": {
+    "w": 192,
+    "h": 256,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 6,
+      "still": 200
+    }
+  },
+  "tree-oak": {
+    "w": 192,
+    "h": 256,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 6,
+      "still": 198
+    }
+  },
+  "tree-pine": {
+    "w": 128,
+    "h": 224,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 6,
+      "still": 195
+    }
+  },
+  "tree-willow": {
+    "w": 192,
+    "h": 256,
+    "res": 4,
+    "frames": 1,
+    "sway": {
+      "lean": 6,
+      "still": 178
+    }
+  },
+  "trough": {
+    "w": 128,
+    "h": 56,
+    "res": 4,
+    "frames": 1
+  },
+  "water-shine": {
+    "w": 32,
+    "h": 32,
+    "res": 2,
+    "frames": 2
+  },
+  "well": {
+    "w": 128,
+    "h": 176,
+    "res": 4,
+    "frames": 1
+  },
+  "windmill": {
+    "w": 192,
+    "h": 352,
+    "res": 4,
+    "frames": 1
+  },
+  "windmill-blades": {
+    "w": 288,
+    "h": 288,
+    "res": 4,
+    "frames": 8
+  },
+  "workshop": {
+    "w": 256,
+    "h": 240,
+    "res": 4,
+    "frames": 1
+  }
+}

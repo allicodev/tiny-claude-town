@@ -102,7 +102,7 @@ body {
 
 .note-face img {
   display: block;
-  width: 32px;
+  width: 40px;
   height: 40px;
   image-rendering: pixelated;
 }
@@ -338,4 +338,145 @@ body {
 
 .note-opt[aria-pressed="true"] {
   background: #b9a3e8;
+}
+
+/* ---------- Daily summary card ---------- */
+.note-summary {
+  --tier: #3f6fa8;
+}
+
+.note-summary .note-text {
+  white-space: pre-line;
+}
+
+/* ---------- Stacked cards from one session ---------- */
+.note[hidden] {
+  display: none;
+}
+
+.note-more {
+  align-self: flex-start;
+  margin-top: 6px;
+  padding: 2px 8px 4px;
+  font-size: 15px;
+}
+
+.note-more[hidden] {
+  display: none;
+}
+
+.note-under {
+  margin-top: -8px;
+  opacity: 0.92;
+}
+
+/* ---------- Line diff on edit asks ---------- */
+.note-diff {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  margin: 6px 0 0;
+  overflow: auto;
+  padding: 4px 0;
+  background: #16141f;
+  color: #e8e3f5;
+  font-family: Menlo, Monaco, "SF Mono", monospace;
+  font-size: 11px;
+  line-height: 1.35;
+  box-shadow: inset 0 0 0 2px var(--wood-dark);
+  cursor: zoom-in;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+.note-diff.folded {
+  max-height: 120px;
+}
+
+.note-diff:not(.folded) {
+  cursor: zoom-out;
+}
+
+.note-diff-line {
+  padding: 0 8px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.note-diff-line.op-out {
+  background: rgba(226, 61, 68, 0.28);
+  color: #ffc9cc;
+}
+
+.note-diff-line.op-in {
+  background: rgba(79, 171, 88, 0.3);
+  color: #cdf5cf;
+}
+
+.note-diff-line.op-gap {
+  color: #8a84a3;
+  text-align: center;
+}
+
+/* ---------- Countdown on asks ---------- */
+.note-timer {
+  margin: 6px 0 0;
+  font-size: 16px;
+  opacity: 0.75;
+}
+
+.note-urgent {
+  box-shadow: var(--frame), 0 0 0 calc(2 * var(--px)) #e23d44, 0 calc(2 * var(--px)) 0 0 rgba(0, 0, 0, 0.35);
+  animation: note-nudge 1.2s steps(2, end) infinite;
+}
+
+.note-urgent .note-timer {
+  color: #a3242b;
+  opacity: 1;
+}
+
+@keyframes note-nudge {
+  50% {
+    transform: translateX(-3px);
+  }
+}
+
+/* ---------- Keyboard ---------- */
+.note-keys {
+  display: none;
+  margin: 6px 0 0;
+  font-size: 15px;
+  opacity: 0.7;
+}
+
+body.keys .note-selected {
+  outline: calc(2 * var(--px)) solid #f2b33d;
+  outline-offset: 2px;
+}
+
+body.keys .note-selected .note-keys {
+  display: block;
+}
+
+/* ---------- Missed while quiet ---------- */
+.note-missed {
+  margin: 8px 10px 0;
+  padding: 4px 8px 5px;
+  background: #3b2416;
+  color: #fff3d1;
+  font-size: 17px;
+  text-align: center;
+}
+
+.note-missed[hidden] {
+  display: none;
+}
+
+/* ---------- Reminders from session notes ---------- */
+.note-reminder {
+  --tier: #b0457a;
+}
+
+.note-reminder .note-text {
+  white-space: pre-line;
 }

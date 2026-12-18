@@ -93,7 +93,7 @@ const STEPS: Step[] = [
   },
   {
     title: "The sessions list",
-    text: "Everyone in the village is listed here, grouped by how much history their session has. The Places tab lists their establishments instead.",
+    text: "Everyone in the village is listed here, grouped by how much history their session has. The Repos tab lists your repos: pick one to go to its village, and terminals keep running in the others.",
     target: ".list-sessions .session-card",
     task: "Click this session to go and find its villager.",
     before: () => {
@@ -128,9 +128,9 @@ const STEPS: Step[] = [
   },
   {
     title: "The profile window",
-    text: "This side is the session: its rank, how busy it has been, the tools it used. The other tab is the establishment, and how it grows as the session gains history.",
+    text: "This side is the session: its rank, how busy it has been, the tools it used. The Notes tab keeps notes and reminders for it; Claude adds to them too when you ask it to remember something. (Click an establishment in the village to see whose it is and how it grows.)",
     target: ".profile",
-    task: "Click the Establishment tab.",
+    task: "Click the Notes tab.",
     before: () => {
       if (find(".profile-veil")) return;
       withVillager();
@@ -160,7 +160,7 @@ const STEPS: Step[] = [
   },
   {
     title: "Other projects",
-    text: "This bar names the project you are in. Projects takes you back to the list to pick another. Sessions left open in terminals keep running.",
+    text: "This bar names the repo you are in. Title takes you back to the title screen; to go to another repo, use the Repos tab on the left. Sessions left open in terminals keep running.",
     target: ".village-bar",
     before: closeProfile,
   },

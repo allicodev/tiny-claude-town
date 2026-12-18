@@ -6,9 +6,9 @@
 // The picture is 128x128 pixels, shown 8 times larger: a cottage between two
 // trees with a campfire in front, in a rounded tile like other Mac icons.
 
-import { readFileSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { unpackFrames } from "../src/spriteCodec.ts";
+import { readPicture } from "./lib/paint.mjs";
 
 const SIZE = 128;
 const SCALE = 8;
@@ -16,11 +16,6 @@ const TILE = 104; // the rounded tile; the rest is the clear margin Mac icons ke
 const EDGE = (SIZE - TILE) / 2;
 const ROUND = 24;
 const OUTLINE = [0x3b, 0x24, 0x16];
-
-const art = {};
-for (const group of ["buildings", "trees", "props", "plants", "ground"]) {
-  Object.assign(art, JSON.parse(readFileSync(new URL(`../src/art/${group}.sprites.json`, import.meta.url), "utf8")));
-}
 
 // The picture, as red, green, blue and alpha for each pixel.
 const px = new Uint8ClampedArray(SIZE * SIZE * 4);
@@ -48,16 +43,15 @@ function disc(cx, cy, r, hex) {
     rect(cx - half, cy + dy, half * 2, 1, hex);
   }
 }
-/** Draw a sprite's first frame with its top left corner at x, y. */
+/** Draw a sprite's first frame with its top left corner at x, y, reading one pixel in every `res` of its fine picture. */
 function sprite(key, x, y, flip = false) {
-  const s = art[key];
-  const rows = unpackFrames(s.frames ?? [s.rows])[0];
-  rows.forEach((row, dy) => {
-    for (let dx = 0; dx < row.length; dx++) {
-      const colour = s.palette[row[flip ? row.length - 1 - dx : dx]];
-      if (colour) dot(x + dx, y + dy, rgba(colour));
+  const p = readPicture(key);
+  for (let dy = 0; dy < p.h / p.res; dy++) {
+    for (let dx = 0; dx < p.w / p.res; dx++) {
+      const colour = p.at((flip ? p.w / p.res - 1 - dx : dx) * p.res, dy * p.res);
+      if (colour[3]) dot(x + dx, y + dy, colour);
     }
-  });
+  }
 }
 
 // Sky, lightest at the horizon, with the sun and a cloud.

@@ -1,4 +1,5 @@
 import { startMenu } from "./menu";
+import "./outside";
 import { Scene } from "./scene";
 import { startTerminals } from "./terminals";
 import { startTitle } from "./title";
@@ -106,4 +107,15 @@ foldable("left", true);
 // The title screen comes first. From it, pick a project, and its stored
 // sessions become the villagers.
 const menu = startMenu(scene, $("scene-wrap"), $("panel-left"), terminals, () => title.show());
-const title = startTitle(menu.show);
+const title = startTitle(menu.show, () => void menu.enter());
+// A notifier card for another project brings that project's village on show,
+// from the title screen or the project list too.
+terminals.onWantProject = async (project) => {
+  title.hide();
+  await menu.openProject(project);
+};
+// A reminder card opens its session's Notes tab.
+terminals.onWantNotes = (project, session) => {
+  title.hide();
+  void menu.openNotes(project, session);
+};

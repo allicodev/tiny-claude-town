@@ -10,10 +10,10 @@ import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { startPost, type HookEvent } from "./notify.ts";
+import { outsideWho, startPost, type Card, type HookEvent } from "./notify.ts";
 import { markSession } from "./panel.ts";
 import type { Scene, Task } from "./scene.ts";
-import { IN_APP, projectName, type Project, type Villager } from "./sessions.ts";
+import { IN_APP, listProjects, projectName, type Project, type Villager } from "./sessions.ts";
 
 type ClaudeEvent = HookEvent;
 
@@ -32,6 +32,10 @@ type Tab = {
   pane: HTMLElement;
   button: HTMLElement;
   doneTimer: number;
+  /** Output already written, as the backend counts it (see pty_replay). */
+  after: number;
+  /** While a reattached terminal is being redrawn: output that arrived meanwhile. */
+  pending: { data: string; end: number }[] | null;
 };
 
 const STATE_NOTE: Record<State, string> = {
@@ -73,10 +77,17 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, te
 export type LiveCount = { open: number; running: number };
 
 export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open: boolean) => void) {
-  // A reloaded window starts with no tabs, so nothing may be left running from before.
-  if (IN_APP) void invoke("pty_kill_all");
+  // A reloaded window (a hot reload in development, or the page crashing)
+  // takes up the terminals still running in the backend again, below. The
+  // cards it had are gone, so any hook still waiting on one is let go.
+  if (IN_APP) void invoke("hook_release_all");
   const tabs: Tab[] = [];
   let onChange: () => void = () => {};
+  /** Put another project's village on show (from the menu), for a notifier card. */
+  let toProject: (p: Project) => Promise<void> = async () => {};
+  /** Open a session's Notes tab (from a reminder card): project folder name and session id. */
+  let toNotes: (project: string, session: string) => void = () => {};
+  let cardsNow: readonly Card[] = [];
   let current: Tab | null = null;
   let project: Project | null = null; // the village on show
   let villagers: Villager[] = [];
@@ -98,11 +109,31 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
   const ownerOf = (tab: Tab) =>
     project && tab.project.id === project.id && tab.session ? villagers.findIndex((v) => v.session?.id === tab.session) : -1;
 
+  /**
+   * A villager whose session waits on you (an ask, or a waiting card in the
+   * notifier) jumps under a "!" in the village until it is answered.
+   */
+  const alerts = () => {
+    const on = new Set<number>();
+    for (const tab of tabs) {
+      const owner = ownerOf(tab);
+      if (owner < 0 || tab.state === "ended") continue;
+      const carded = cardsNow.some((c) => !c.outside && c.term === tab.id && (c.kind === "permission" || c.kind === "question" || c.kind === "waiting"));
+      if (tab.state === "waiting" || carded) on.add(owner);
+    }
+    // A reminder from a session's notes is waiting on you too.
+    villagers.forEach((v, i) => {
+      if (v.session && cardsNow.some((c) => c.kind === "reminder" && c.note?.session === v.session!.id)) on.add(i);
+    });
+    villagers.forEach((v, i) => v.plan && scene.setAlert(i, on.has(i)));
+  };
+
   /** Pass a tab's state on to its villager and its card. */
   const apply = (tab: Tab) => {
     tab.button.dataset.state = tab.state;
     tab.button.title = `${tab.title}\n${projectName(tab.project)} · ${STATE_NOTE[tab.state]}`;
     onChange();
+    alerts();
     const owner = ownerOf(tab);
     if (owner < 0) return;
     const running = tab.state === "running" || tab.state === "waiting";
@@ -185,9 +216,13 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     });
   };
 
-  const open = async (forProject: Project, session: string | null, title: string) => {
+  /**
+   * Open a terminal: a new one (`claude` resuming `session`, or a plain shell),
+   * or with `attach`, one still running in the backend from before a reload.
+   */
+  const open = async (forProject: Project, session: string | null, title: string, attach?: { id: number; resumed: boolean }) => {
     const already = tabs.find((t) => session && t.session === session && t.project.id === forProject.id && t.state !== "ended");
-    if (already) return show(already);
+    if (already && !attach) return show(already);
 
     const term = new Terminal({
       // A plain, readable terminal face: no pixel font here.
@@ -207,27 +242,77 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     shut.title = "Close this terminal (its Claude is stopped; the session can be resumed later)";
     button.append(el("span", "term-dot"), el("span", "term-name", title), shut);
     strip.append(button);
-    const tab: Tab = { id: 0, project: forProject, session, resumed: !!session, title, task: taskOf(title), state: "starting", term, fit, pane, button, doneTimer: 0 };
+    const tab: Tab = {
+      id: attach?.id ?? 0,
+      project: forProject,
+      session,
+      resumed: attach ? attach.resumed : !!session,
+      title,
+      task: taskOf(title),
+      state: "starting",
+      term,
+      fit,
+      pane,
+      button,
+      doneTimer: 0,
+      after: 0,
+      pending: attach ? [] : null,
+    };
     button.addEventListener("click", () => show(tab));
     shut.addEventListener("click", (e) => {
       e.stopPropagation();
       close(tab);
     });
     tabs.push(tab);
-    showPanel(true);
     term.open(pane);
-    show(tab);
+    if (attach) {
+      // Back from before a reload: shown when its village is.
+      const mine = here().includes(tab);
+      pane.hidden = true;
+      button.hidden = !mine;
+    } else {
+      showPanel(true);
+      show(tab);
+    }
     apply(tab);
 
     if (!IN_APP) return preview(tab);
-    term.onData((data) => {
+    const write = (data: string) => {
       if (tab.id && tab.state !== "ended") void invoke("pty_write", { id: tab.id, data });
+    };
+    term.onData(write);
+    // Keys the terminal widget would otherwise send like their plain versions.
+    term.attachCustomKeyEventHandler((e) => {
+      const only = (mod: "shiftKey" | "metaKey") => e[mod] && !["shiftKey", "metaKey", "ctrlKey", "altKey"].some((m) => m !== mod && e[m as keyof KeyboardEvent]);
+      // Shift+Enter: a new line, not a submit. Claude Code (and zsh) take
+      // Esc then Return as "new line", the same as Option+Enter.
+      const newLine = e.key === "Enter" && only("shiftKey");
+      // Cmd+Backspace: erase the whole line being typed (Ctrl+U), as other Mac terminals do.
+      const eraseLine = e.key === "Backspace" && only("metaKey");
+      if (!newLine && !eraseLine) return true;
+      if (e.type === "keydown") write(newLine ? "\x1b\r" : "\x15");
+      e.preventDefault();
+      return false;
     });
     term.onResize(({ cols, rows }) => {
       if (tab.id && tab.state !== "ended") void invoke("pty_resize", { id: tab.id, cols, rows });
     });
+    if (attach) {
+      // Redraw what it showed, then what came in meanwhile.
+      try {
+        const replay = await invoke<{ data: string; end: number }>("pty_replay", { id: tab.id });
+        term.write(decode(replay.data));
+        tab.after = replay.end;
+      } catch {
+        // Gone in the meantime: its exit event closes the tab.
+      }
+      for (const p of tab.pending ?? []) if (p.end > tab.after) term.write(decode(p.data)), (tab.after = p.end);
+      tab.pending = null;
+      setState(tab, "open");
+      return;
+    }
     try {
-      tab.id = await invoke<number>("pty_spawn", { project: forProject.id, session, cols: term.cols, rows: term.rows });
+      tab.id = await invoke<number>("pty_spawn", { project: forProject.id, session, title, cols: term.cols, rows: term.rows });
       setState(tab, "open");
     } catch (err) {
       term.writeln(`Could not start Claude: ${err}`);
@@ -235,7 +320,30 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     }
   };
 
+  /** Take up the terminals still running in the backend (after a reload). */
+  const reattach = async () => {
+    const running = await invoke<{ id: number; project: string; session: string | null; resumed: boolean; title: string }[]>("pty_list").catch(() => []);
+    if (!running.length) return;
+    const projects = await listProjects().catch(() => [] as Project[]);
+    for (const t of running) {
+      const p = projects.find((x) => x.id === t.project);
+      if (!p) {
+        // Its project can no longer be listed: nothing to show it under.
+        void invoke("pty_kill", { id: t.id });
+        continue;
+      }
+      await open(p, t.session, t.title || "Shell", { id: t.id, resumed: t.resumed });
+    }
+    // The village on show (if any) takes its terminals back into view.
+    if (project) {
+      const mine = here();
+      show(mine[0] ?? null);
+      showPanel(mine.length > 0);
+    }
+  };
+
   const onEvent = (e: ClaudeEvent) => {
+    if (e.outside) return;
     const tab = tabs.find((t) => t.id === e.term);
     if (!tab) return;
     // A claude started by hand in a shell says which session it is; if that
@@ -294,21 +402,34 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     return { name: v?.name ?? tab.title, place: projectName(tab.project), look: v?.look ?? tab.session ?? `term:${tab.id}` };
   };
 
-  // The notifier: "Open" on a card brings its terminal into view (when its
-  // village is the one on show; otherwise the town just comes to the front).
-  const post = IN_APP
-    ? startPost((term) => {
-        const tab = tabs.find((t) => t.id === term);
-        if (!tab || !project || tab.project.id !== project.id) return;
-        showPanel(true);
-        show(tab);
-      })
-    : null;
+  // The notifier: a card that is opened or answered brings its terminal into
+  // view, switching the village to the card's own project first if need be.
+  const goTo = async (term: number, focus: boolean) => {
+    if (focus) void invoke("focus_town");
+    const tab = tabs.find((t) => t.id === term);
+    if (!tab) return;
+    if (!project || tab.project.id !== project.id) await toProject(tab.project);
+    if (!project || tab.project.id !== project.id) return;
+    showPanel(true);
+    show(tab);
+  };
+  const post = IN_APP ? startPost((term, focus) => void goTo(term, focus), (p, s) => toNotes(p, s)) : null;
+  post?.onCards((cards) => {
+    cardsNow = cards;
+    alerts();
+  });
 
   if (IN_APP) {
-    void listen<{ id: number; data: string }>("pty-data", ({ payload }) => {
-      tabs.find((t) => t.id === payload.id)?.term.write(decode(payload.data));
+    const hearing = listen<{ id: number; data: string; end: number }>("pty-data", ({ payload }) => {
+      const tab = tabs.find((t) => t.id === payload.id);
+      if (!tab) return;
+      if (tab.pending) return void tab.pending.push(payload);
+      if (payload.end <= tab.after) return; // already in the replay
+      tab.after = payload.end;
+      tab.term.write(decode(payload.data));
     });
+    // Only once output is being heard, so nothing falls between the replay and the events.
+    void hearing.then(reattach);
     void listen<{ id: number; code: number | null }>("pty-exit", ({ payload }) => {
       const tab = tabs.find((t) => t.id === payload.id);
       if (!tab) return;
@@ -318,8 +439,10 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     });
     void listen<ClaudeEvent>("claude-event", ({ payload }) => {
       onEvent(payload);
-      const tab = tabs.find((t) => t.id === payload.term);
+      const tab = payload.outside ? undefined : tabs.find((t) => t.id === payload.term);
       if (tab) post?.event(payload, whoOf(tab));
+      // A session started outside the town, through the optional global hook.
+      else if (payload.outside) post?.event(payload, outsideWho(payload));
       // Not one of ours: a waiting hook is let go at once, so its terminal's prompt decides.
       else if (payload.ask !== undefined) void invoke("hook_reply", { id: payload.ask, answer: { kind: "pass" } });
     });
@@ -382,6 +505,14 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     /** Called whenever a terminal opens, closes or changes state. */
     set onChange(fn: () => void) {
       onChange = fn;
+    },
+    /** How to open a session's Notes tab, for a reminder card. */
+    set onWantNotes(fn: (project: string, session: string) => void) {
+      toNotes = fn;
+    },
+    /** How to put another project's village on show, for a notifier card. */
+    set onWantProject(fn: (p: Project) => Promise<void>) {
+      toProject = fn;
     },
   };
 }

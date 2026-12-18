@@ -7,37 +7,98 @@ export type Settings = {
   showFps: boolean;
   /** Show how much memory the app is using, beside the frame rate. */
   showMemory: boolean;
+  /** Weather, cloud shadows, the colour of each hour, birds, butterflies and flickering lamps. */
+  ambience: boolean;
   /** Run the tutorial each time a project opens. */
   showTutorial: boolean;
   /** Pop up the notifier in the corner of the screen while the town is in the background. */
   notifier: boolean;
   /** Play a little chime when the notifier gets a new card. */
   notifierSound: boolean;
+  /** Show the "Last time…" recap when a project opens. */
+  showRecap: boolean;
+  /** Which events make a card. */
+  notifyDone: boolean;
+  notifyWaiting: boolean;
+  notifyAsks: boolean;
+  /** Skip "done" cards for tasks shorter than this many seconds (0: never skip). */
+  shortDone: number;
+  /** Quiet hours: from `quietFrom` to `quietTo` (hours, 0 to 23). */
+  quiet: boolean;
+  quietFrom: number;
+  quietTo: number;
+  /** Also be quiet while macOS Focus is on. */
+  quietFocus: boolean;
+  /** While quiet, hold the cards back (otherwise only the chime is muted). */
+  quietHold: boolean;
+  /** The global hotkey that brings the top card forward, or "" for none. */
+  hotkey: string;
+  /** The menu bar icon; while it is on, closing the town only hides it. */
+  menuBar: boolean;
+  /** An end-of-day summary card, at `summaryHour`. */
+  dailySummary: boolean;
+  summaryHour: number;
 };
 
 const KEY = "village-settings";
-const DEFAULTS: Settings = { showFps: true, showMemory: true, showTutorial: true, notifier: true, notifierSound: true };
+const DEFAULTS: Settings = {
+  showFps: true,
+  showMemory: true,
+  ambience: true,
+  showTutorial: true,
+  notifier: true,
+  notifierSound: true,
+  showRecap: true,
+  notifyDone: true,
+  notifyWaiting: true,
+  notifyAsks: true,
+  shortDone: 0,
+  quiet: false,
+  quietFrom: 22,
+  quietTo: 8,
+  quietFocus: false,
+  quietHold: true,
+  hotkey: "Control+Alt+N",
+  menuBar: true,
+  dailySummary: true,
+  summaryHour: 18,
+};
 
 /** The parts of the settings window, in order. */
-export type Group = "display" | "tutorial" | "notifier";
+export type Group = "display" | "tutorial" | "notifier" | "cards" | "quiet" | "town";
+
+type Value = Settings[keyof Settings];
+const HOURS: [number, string][] = Array.from({ length: 24 }, (_, h) => [h, `${String(h).padStart(2, "0")}:00`]);
+
+/** The hotkeys on offer, as the backend names them, with how a Mac shows them. */
+export const HOTKEYS: [string, string][] = [
+  ["", "Off"],
+  ["Control+Alt+N", "⌃⌥N"],
+  ["Control+Alt+Space", "⌃⌥Space"],
+  ["Command+Shift+Alt+N", "⇧⌥⌘N"],
+];
 
 /**
  * Each part: its heading, a line saying what it is about (optional), and its
- * switches, one per on-or-off setting.
+ * rows: a switch for an on-or-off setting, or a list to pick from (`choices`).
  */
-const GROUPS: { id: Group; title: string; note?: string; rows: { key: keyof Settings; label: string }[] }[] = [
+const GROUPS: { id: Group; title: string; note?: string; rows: { key: keyof Settings; label: string; choices?: [Value, string][] }[] }[] = [
   {
     id: "display",
     title: "Display",
     rows: [
       { key: "showFps", label: "Show FPS" },
       { key: "showMemory", label: "Show memory" },
+      { key: "ambience", label: "Weather and ambience" },
     ],
   },
   {
     id: "tutorial",
-    title: "Tutorial",
-    rows: [{ key: "showTutorial", label: "Show when a project opens" }],
+    title: "When a project opens",
+    rows: [
+      { key: "showTutorial", label: "Show the tutorial" },
+      { key: "showRecap", label: "Show \"Last time…\"" },
+    ],
   },
   {
     id: "notifier",
@@ -48,24 +109,65 @@ const GROUPS: { id: Group; title: string; note?: string; rows: { key: keyof Sett
       { key: "notifierSound", label: "Chime" },
     ],
   },
+  {
+    id: "cards",
+    title: "Which events make a card",
+    rows: [
+      { key: "notifyAsks", label: "Permission asks and questions" },
+      { key: "notifyDone", label: "Done" },
+      {
+        key: "shortDone",
+        label: "Done, for tasks of",
+        choices: [[0, "any length"], [10, "10 s or more"], [30, "30 s or more"], [60, "1 min or more"], [300, "5 min or more"]],
+      },
+      { key: "notifyWaiting", label: "Waiting for you" },
+    ],
+  },
+  {
+    id: "quiet",
+    title: "Quiet hours",
+    note: "While quiet, cards are held back (or only the chime is muted), and what came in shows when the quiet ends. Asks still wait in the terminal as usual.",
+    rows: [
+      { key: "quiet", label: "Quiet hours" },
+      { key: "quietFrom", label: "From", choices: HOURS },
+      { key: "quietTo", label: "Until", choices: HOURS },
+      { key: "quietFocus", label: "Also while macOS Focus is on" },
+      { key: "quietHold", label: "Hold cards (off: only mute)" },
+    ],
+  },
+  {
+    id: "town",
+    title: "Menu bar and shortcuts",
+    note: "The hotkey brings the top card forward from any app: then A allows, D says no, Enter replies, ↑ ↓ pick a card, Esc hides. While the menu bar icon is on, closing the town only hides it.",
+    rows: [
+      { key: "menuBar", label: "Menu bar icon" },
+      { key: "hotkey", label: "Notifier hotkey", choices: HOTKEYS },
+      { key: "dailySummary", label: "Daily summary card" },
+      { key: "summaryHour", label: "Summary at", choices: HOURS },
+    ],
+  },
 ];
 
 /** Lines that do something once, not switch something: a name and a button, in one part of the window. */
-const actions: { group: Group; label: string; button: string; run: () => void }[] = [];
+const actions: { group: Group; label: string | (() => string); button: string | (() => string); run: () => void }[] = [];
 
-/** Add a line with a button to a part of the settings window. The window closes before `run` is called. */
-export function addSettingsAction(group: Group, label: string, button: string, run: () => void) {
+/**
+ * Add a line with a button to a part of the settings window. The window
+ * closes before `run` is called. Label and button can be worked out each
+ * time the window opens.
+ */
+export function addSettingsAction(group: Group, label: string | (() => string), button: string | (() => string), run: () => void) {
   actions.push({ group, label, button, run });
 }
 
 function load(): Settings {
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) ?? "{}");
-    const out = { ...DEFAULTS };
+    const out: Record<string, unknown> = { ...DEFAULTS };
     for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
       if (typeof saved?.[key] === typeof DEFAULTS[key]) out[key] = saved[key];
     }
-    return out;
+    return out as Settings;
   } catch {
     // No storage, or something unreadable in it: start from the defaults.
     return { ...DEFAULTS };
@@ -125,6 +227,22 @@ export function openSettings() {
     if (group.note) part.append(el("p", "settings-note", group.note));
     for (const row of group.rows) {
       const line = el("label", "settings-row");
+      if (row.choices) {
+        const pick = el("select", "settings-select");
+        for (const [value, label] of row.choices) {
+          const option = el("option", "", label);
+          option.value = String(value);
+          option.selected = current[row.key] === value;
+          pick.append(option);
+        }
+        pick.addEventListener("change", () => {
+          const chosen = row.choices![pick.selectedIndex][0];
+          setSetting(row.key, chosen as never);
+        });
+        line.append(el("span", "settings-label", row.label), pick);
+        part.append(line);
+        continue;
+      }
       const toggle = el("button", "settings-switch");
       toggle.type = "button";
       toggle.setAttribute("role", "switch");
@@ -134,7 +252,7 @@ export function openSettings() {
         toggle.textContent = on ? "On" : "Off";
       };
       toggle.addEventListener("click", () => {
-        setSetting(row.key, !current[row.key]);
+        setSetting(row.key, !current[row.key] as never);
         show();
       });
       show();
@@ -144,13 +262,14 @@ export function openSettings() {
 
     for (const action of actions.filter((a) => a.group === group.id)) {
       const line = el("div", "settings-row");
-      const press = el("button", "settings-switch", action.button);
+      const text = (t: string | (() => string)) => (typeof t === "string" ? t : t());
+      const press = el("button", "settings-switch", text(action.button));
       press.type = "button";
       press.addEventListener("click", () => {
         shut();
         action.run();
       });
-      line.append(el("span", "settings-label", action.label), press);
+      line.append(el("span", "settings-label", text(action.label)), press);
       part.append(line);
     }
     body.append(part);

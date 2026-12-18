@@ -4,11 +4,13 @@
 
 import { findPath } from "./pathfind.ts";
 import { appMemory } from "./memory.ts";
+import { Ambience, skyAt, skySymbol, type Sky, type View } from "./ambience.ts";
 import { onSettings, openSettings } from "./settings.ts";
-import { buildSprites, characterFor, drawPart, drawSprite, loadOverrides, sprite, WINDOWS } from "./sprites.ts";
+import { buildSprites, characterFor, drawPart, drawSprite, loadOverrides, portraitFor, sprite, VILLAGER_GESTURES as GESTURE, VILLAGER_ROWS as ROW, WINDOWS, type Mood as Face } from "./sprites.ts";
+import { pixelPicture } from "./panel.ts";
 import { clamp, hash } from "./util.ts";
 import type { Villager } from "./sessions.ts";
-import { buildWorld, G, TILE, type AnimalSpec, type Dir, type Home, type Kind, type Spot, type World } from "./world.ts";
+import { buildWorld, G, TILE, type AnimalSpec, type Dir, type Home, type Hangout, type Kind, type Spot, type World } from "./world.ts";
 
 export type Mood =
   | "idle"
@@ -27,6 +29,9 @@ export type Mood =
 const FRAME_MS = 1000 / 30;
 const NIGHT_SCALE = 0.5; // the night picture is kept at half size; light is soft anyway
 const NIGHT_DARK = 0.62; // how dark the darkest night gets, 0 to 1
+// The ground and the baked scenery are kept as pictures this many times finer
+// than the village grid, to match the ground tiles (see scripts/make-ground.mjs).
+const GROUND_RES = 2;
 const CELL = 64; // size in pixels of the squares used to look up nearby scenery
 const FAR_TILES = 1500; // with more tiles than this in view, scenery is drawn from the baked picture
 const WALK_SPEED = 96; // pixels per second
@@ -38,6 +43,12 @@ type ClockMode = "cycle" | "real" | "day" | "night";
 type Clock = { mode: ClockMode; hour: number; at: number };
 const CLOCK_LABEL: Record<ClockMode, string> = { cycle: "cycle", real: "real time", day: "day", night: "night" };
 const SWAY = [0, 1, 0, 2]; // frame order for a swaying tree
+// A tree or building a villager walks behind turns see-through, so the
+// villager can still be seen: to this much of its full strength, over this
+// many milliseconds. Only things at least SEE_THROUGH_TALL pixels high do it.
+const SEE_THROUGH = 0.42;
+const SEE_THROUGH_MS = 220;
+const SEE_THROUGH_TALL = 20;
 
 /** What the agent is doing on the farm for each kind of work. */
 const ACTIVITY: Record<Mood, string> = {
@@ -111,6 +122,27 @@ const UPGRADE: Record<Kind, { job: string; labels: string[] }> = {
 
 /** One step in the direction an agent faces: down, right, up, left. */
 const AHEAD: [number, number][] = [[0, 1], [1, 0], [0, -1], [-1, 0]];
+// A villager on a bench is drawn this many pixels up, on the seat.
+const SEAT = 11;
+// How long a cheer, a wave hello and a wave at a click last, in milliseconds.
+const CHEER_MS = 2200;
+const GREET_MS = 1500;
+const REACT_MS = 1600;
+// The face on the card for each mood.
+const FACE: Record<Mood, Face> = {
+  idle: "calm",
+  thinking: "focused",
+  reading: "focused",
+  searching: "focused",
+  typing: "focused",
+  running: "focused",
+  testing: "focused",
+  data: "focused",
+  shipping: "happy",
+  waiting: "worried",
+  done: "happy",
+  sleeping: "tired",
+};
 
 type Point = { x: number; y: number };
 
@@ -128,6 +160,7 @@ type Drawable = {
   crop: number;
   agent: Agent | null;
   seen: number; // the last overlap search that found it
+  fade: number; // 1 when solid; less while a villager behind it shows through
 };
 
 type Agent = {
@@ -156,6 +189,8 @@ type Agent = {
   active: boolean; // its session is running, so it works instead of roaming
   task: Task; // what that running session is about
   inside: boolean; // gone indoors, so not drawn
+  look: string; // what the villager looks like (see villager.ts), for the portrait
+  greetAt: number; // when it last waved hello to a neighbour
   d: Drawable;
 };
 
@@ -174,7 +209,7 @@ const ANIMAL_SPEED: Record<string, number> = { cow: 6, sheep: 7, pig: 8, chicken
 
 function drawable(key: string, x: number, y: number, sortY: number): Drawable {
   const s = sprite(key);
-  return { key, x, y, w: s.w, h: s.h, sortY, frame: 0, flip: false, anim: 0, tag: "", crop: -1, agent: null, seen: 0 };
+  return { key, x, y, w: s.w, h: s.h, sortY, frame: 0, flip: false, anim: 0, tag: "", crop: -1, agent: null, seen: 0, fade: 1 };
 }
 
 const tileCentre = (t: Point): Point => ({ x: t.x * TILE + 8, y: t.y * TILE + 13 });
@@ -203,10 +238,23 @@ export class Scene {
   private clock: Clock = { mode: "cycle", hour: 0, at: 0 };
   private clockButton!: HTMLButtonElement;
   private light = { hour: 12, dark: 0, warm: 0 };
+  // The weather and the small living things of the hour (see ambience.ts).
+  private ambience = new Ambience();
+  private sky: Sky = skyAt(0, 12);
+  private ambienceOn = true;
+  // The fast cycle's days start from a different day each launch, so the weather varies.
+  private dayBase = Math.floor(Math.random() * 1000);
+  // Scenery that is see-through, or on its way back to solid.
+  private fading = new Set<Drawable>();
+  private fadedAt = 0;
+  // For each sprite, which of its village pixels are solid (frame 0), to tell when it hides a villager.
+  private solid = new Map<string, Uint8Array>();
   private windows: Point[] = [];
   private chimneys: Point[] = [];
   private stages: Uint8Array;
   private agents: Agent[] = [];
+  /** Villagers (by place in the villager list) with a card waiting on you. */
+  private alerts = new Set<number>();
   private animals: Animal[] = [];
   private nextId = 1;
 
@@ -231,6 +279,7 @@ export class Scene {
   private terminalButton!: HTMLButtonElement;
   private follow = false;
   private card: HTMLElement;
+  private cardFace: HTMLElement; // the portrait on the card
   private cardText = "";
   private followButton: HTMLButtonElement;
 
@@ -253,6 +302,7 @@ export class Scene {
     this.buildAnimals();
 
     const host = canvas.parentElement!;
+    this.cardFace = document.createElement("div");
     this.card = document.createElement("div");
     this.card.className = "agent-card";
     this.card.hidden = true;
@@ -299,6 +349,7 @@ export class Scene {
     this.select(null);
     this.selectedHome = -1;
     this.homeOwners = owners.map((v) => villagers.indexOf(v));
+    this.alerts.clear();
     this.placeNames = owners.map((v) => v.place);
 
     const waiting = new Map<number, number>(); // agents already placed in each yard
@@ -354,6 +405,27 @@ export class Scene {
     }
   }
 
+  /**
+   * A session's villager has a card waiting on you (a permission, a question,
+   * or a "waiting" card): they jump on the spot under a "!" until it is
+   * answered. `owner` is the villager's place in the list given to setVillage.
+   */
+  setAlert(owner: number, on: boolean) {
+    if (on === this.alerts.has(owner)) return;
+    if (on) this.alerts.add(owner);
+    else this.alerts.delete(owner);
+    // Someone working indoors steps out to be seen, then gets on again.
+    const agent = this.agents[owner];
+    if (agent?.inside) {
+      agent.inside = false;
+      agent.next = performance.now() + 400;
+    }
+  }
+
+  private alerted(agent: Agent) {
+    return this.alerts.has(agent.profile) && this.agents[agent.profile] === agent;
+  }
+
   start() {
     // requestAnimationFrame stops on its own while the window is hidden, so
     // the village costs nothing in the background.
@@ -381,9 +453,10 @@ export class Scene {
 
   private renderGround() {
     const { ground, cols: COLS, rows: ROWS } = this.world;
-    this.ground.width = this.ww;
-    this.ground.height = this.wh;
+    this.ground.width = this.ww * GROUND_RES;
+    this.ground.height = this.wh * GROUND_RES;
     const ctx = this.ground.getContext("2d")!;
+    ctx.scale(GROUND_RES, GROUND_RES);
     const at = (x: number, y: number) => (x < 0 || y < 0 || x >= COLS || y >= ROWS ? -1 : ground[y * COLS + x]);
     const tileKey = ["", "tile-dirt", "tile-soil", "tile-water", "tile-sand", "tile-stone", "tile-planks"];
     for (let y = 0; y < ROWS; y++) {
@@ -412,19 +485,22 @@ export class Scene {
           };
           if (g === G.water && n !== G.water && n !== G.planks && n !== -1) {
             strip(3, "#3c84c8");
-            strip(1, "#a9d8f5");
+            strip(1.5, "#6fb6ea");
+            strip(0.5, "#d6eefc");
           } else if (g === G.planks && n === G.water) {
             strip(1, "#7a582f");
           } else if (g !== G.water && n === G.grass) {
             if (g === G.soil) strip(1, "#6b422a");
-            ctx.fillStyle = "#74c053";
-            for (let i = 0; i < 5; i++) {
-              const along = Math.floor(hash(x * 3.3 + y * 9.1 + side * 5 + i) * 14);
-              const depth = 1 + Math.floor(hash(x * 1.7 + y * 2.9 + side + i * 3) * 2);
-              if (side === 0) ctx.fillRect(px + along, py, 2, depth);
-              else if (side === 1) ctx.fillRect(px + TILE - depth, py + along, depth, 2);
-              else if (side === 2) ctx.fillRect(px + along, py + TILE - depth, 2, depth);
-              else ctx.fillRect(px, py + along, depth, 2);
+            // Blades of grass, half a village pixel wide, reach in over the edge.
+            for (let i = 0; i < 12; i++) {
+              const along = Math.floor(hash(x * 3.3 + y * 9.1 + side * 5 + i) * 31) / 2;
+              const depth = (1 + Math.floor(hash(x * 1.7 + y * 2.9 + side + i * 3) * 5)) / 2;
+              const wide = hash(x * 2.3 + y * 4.1 + side * 3 + i * 7) > 0.6 ? 1 : 0.5;
+              ctx.fillStyle = ["#74c053", "#6bb64e", "#84cd60", "#57a040"][Math.floor(hash(x * 5.9 + y * 1.3 + side + i * 11) * 4)];
+              if (side === 0) ctx.fillRect(px + along, py, wide, depth);
+              else if (side === 1) ctx.fillRect(px + TILE - depth, py + along, depth, wide);
+              else if (side === 2) ctx.fillRect(px + along, py + TILE - depth, wide, depth);
+              else ctx.fillRect(px, py + along, depth, wide);
             }
           }
         });
@@ -433,6 +509,11 @@ export class Scene {
   }
 
   private buildStatics() {
+    // Butterflies keep to the flowers and bushes.
+    this.ambience.setFlowers(
+      this.world.objects.filter((o) => /^(flower|bush)/.test(o.key)).map((o) => ({ x: o.tx * TILE + 8, y: (o.ty + 1) * TILE - 6 })),
+    );
+    this.fading.clear();
     for (const o of this.world.objects) {
       const s = sprite(o.key);
       const d = drawable(
@@ -481,10 +562,11 @@ export class Scene {
 
   /** Paint the ground and all unchanging scenery into one picture. */
   private bake() {
-    this.baked.width = this.ww;
-    this.baked.height = this.wh;
+    this.baked.width = this.ww * GROUND_RES;
+    this.baked.height = this.wh * GROUND_RES;
     const ctx = this.baked.getContext("2d")!;
-    ctx.drawImage(this.ground, 0, 0);
+    ctx.scale(GROUND_RES, GROUND_RES);
+    ctx.drawImage(this.ground, 0, 0, this.ww, this.wh);
     this.bakeNight();
     this.lively = [];
     this.cells = new Map();
@@ -554,7 +636,10 @@ export class Scene {
     for (const s of found) {
       const ix = Math.max(x0, s.x);
       const iy = Math.max(y0, s.y);
+      // Scenery a villager is behind is see-through here too.
+      if (s.fade < 1) this.ctx.globalAlpha = s.fade;
       drawPart(this.ctx, s.key, s.x, s.y, s.flip, ix - s.x, iy - s.y, Math.min(x1, s.x + s.w) - ix, Math.min(y1, s.y + s.h) - iy);
+      this.ctx.globalAlpha = 1;
     }
   }
 
@@ -603,6 +688,8 @@ export class Scene {
       active: false,
       task: "normal",
       inside: false,
+      look,
+      greetAt: -1e9,
       d: drawable(characterFor(look), p.x, p.y, p.y),
     };
     agent.d.agent = agent;
@@ -740,9 +827,18 @@ export class Scene {
     // Just arrived. Nobody stays put for long: there is always something else to do.
     agent.arrivedAt = now;
     agent.dir = agent.face;
+    // A wave to anyone idling close by, and they wave back.
+    if (agent.mood === "idle" && !this.seated(agent)) {
+      for (const other of this.agents) {
+        if (other === agent || other.inside || other.path.length || !other.arrivedAt || other.mood !== "idle" || this.seated(other)) continue;
+        if (Math.hypot(other.x - agent.x, other.y - agent.y) > 40) continue;
+        agent.greetAt = now;
+        other.greetAt = now + 250;
+      }
+    }
     if (agent.mood === "idle") agent.next = now + 6000 + Math.random() * 14000;
     else if (WORK_MOODS.has(agent.mood)) {
-      agent.inside = agent.active && agent.task === "normal" && agent.est?.kind === "house";
+      agent.inside = agent.active && agent.task === "normal" && agent.est?.kind === "house" && !this.alerted(agent);
       agent.next = agent.inside ? Infinity : now + 7000 + Math.random() * 8000;
     }
   }
@@ -958,7 +1054,7 @@ export class Scene {
   onTerminal: (index: number) => void = () => {};
 
   /** Called when Profile (or an establishment's Details) is pressed: the villager's index and which side to show. */
-  onProfile: (index: number, show: "session" | "place") => void = () => {};
+  onProfile: (index: number, show: "session" | "place" | "notes") => void = () => {};
 
   /** Which establishment (by index) is under a point of the window, or -1. */
   private homeAt(clientX: number, clientY: number): number {
@@ -1065,6 +1161,7 @@ export class Scene {
     cogPen.clearRect(4, 4, 3, 3);
     settingsButton.append(cog);
     onSettings((s) => {
+      this.ambienceOn = s.ambience;
       this.fps.hidden = !s.showFps;
       this.watchMemory(s.showMemory);
     });
@@ -1080,8 +1177,21 @@ export class Scene {
       settingsButton,
     );
 
+    // The card: the villager's portrait beside their name, their job and
+    // what they are up to, then what Claude last said, then the buttons.
+    const head = document.createElement("div");
+    head.className = "agent-head";
+    this.cardFace.className = "agent-portrait";
+    const who = document.createElement("div");
+    who.className = "agent-who";
     const name = document.createElement("div");
     name.className = "agent-name";
+    const role = document.createElement("div");
+    role.className = "agent-role";
+    const doing = document.createElement("div");
+    doing.className = "agent-doing";
+    who.append(name, role, doing);
+    head.append(this.cardFace, who);
     const body = document.createElement("div");
     body.className = "agent-body";
     const actions = document.createElement("div");
@@ -1109,7 +1219,7 @@ export class Scene {
     this.profileButton.dataset.tour = "profile";
     this.terminalButton.dataset.tour = "terminal";
     actions.append(this.followButton, this.profileButton, this.terminalButton);
-    this.card.append(name, body, actions);
+    this.card.append(head, body, actions);
     host.append(zoom, this.card);
   }
 
@@ -1117,16 +1227,32 @@ export class Scene {
     const agent = this.selected;
     const home = this.world.homes[this.selectedHome];
     if (!agent && !home) return;
-    const title = agent ? `${agent.name} · ${agent.role}` : this.placeNames[this.selectedHome];
     const owner = home ? this.agents[this.homeOwners[this.selectedHome]] : null;
-    const detail = agent ? agent.text : owner ? `Belongs to: ${owner.name}` : "";
-    const text = `${title}|${detail}`;
+    const title = agent ? agent.name : this.placeNames[this.selectedHome];
+    const role = agent ? agent.role : owner ? `Belongs to ${owner.name}` : "";
+    const doing = agent ? (this.alerted(agent) ? "Needs you" : agent.label) : "";
+    const detail = agent ? agent.text : "";
+    // The face follows the mood; the owner's face shows on their establishment.
+    const face = agent ?? owner;
+    const portrait = face ? portraitFor(face.look, agent && this.alerted(agent) ? "worried" : FACE[face.mood]) : "";
+    const text = `${title}|${role}|${doing}|${detail}|${portrait}`;
     if (text !== this.cardText) {
       this.cardText = text;
-      const [name, body] = [this.card.children[0], this.card.children[1] as HTMLElement];
+      const [name, roleLine, doingLine] = this.card.querySelectorAll<HTMLElement>(".agent-who > div");
+      const body = this.card.querySelector<HTMLElement>(".agent-body")!;
       name.textContent = title.charAt(0).toUpperCase() + title.slice(1);
+      roleLine.textContent = role;
+      roleLine.hidden = !role;
+      doingLine.textContent = doing;
+      doingLine.hidden = !doing;
+      doingLine.classList.toggle("alert", !!agent && this.alerted(agent));
       body.textContent = detail;
       body.hidden = !detail;
+      this.cardFace.hidden = !portrait;
+      if (portrait && this.cardFace.dataset.key !== portrait) {
+        this.cardFace.dataset.key = portrait;
+        this.cardFace.replaceChildren(pixelPicture(portrait, 2));
+      }
       this.followButton.hidden = !agent;
       this.profileButton.textContent = agent ? "Profile" : "Details";
       this.profileButton.hidden = agent ? agent.profile < 0 : false;
@@ -1134,7 +1260,7 @@ export class Scene {
     }
     // The card floats over the villager's head, or over the establishment.
     const anchor = agent
-      ? { x: agent.x, y: agent.y - 56 }
+      ? { x: agent.x, y: agent.y - 56 - (this.seated(agent) ? SEAT : 0) }
       : { x: (home.area.x + home.area.w / 2) * TILE, y: home.area.y * TILE };
     const head = this.toScreen(anchor);
     const w = this.card.offsetWidth;
@@ -1176,7 +1302,7 @@ export class Scene {
     const vy = Math.max(0, Math.floor(y0));
     const vw = Math.min(this.ww, Math.ceil(x1)) - vx;
     const vh = Math.min(this.wh, Math.ceil(y1)) - vy;
-    if (vw > 0 && vh > 0) ctx.drawImage(far ? this.baked : this.ground, vx, vy, vw, vh, vx, vy, vw, vh);
+    if (vw > 0 && vh > 0) ctx.drawImage(far ? this.baked : this.ground, vx * GROUND_RES, vy * GROUND_RES, vw * GROUND_RES, vh * GROUND_RES, vx, vy, vw, vh);
 
     // A little movement on the water.
     const { ground, cols: COLS, rows: ROWS } = this.world;
@@ -1190,7 +1316,9 @@ export class Scene {
     }
 
     this.light = this.daylight(now);
+    this.sky = skyAt(this.dayNow(now), this.light.hour);
     for (const l of this.lamps) l.d.frame = this.light.dark > l.at ? 1 : 0;
+    this.seeThrough(now);
 
     // Everything that stands up, back to front.
     const milling = this.busy("running");
@@ -1218,18 +1346,78 @@ export class Scene {
         this.drawAgent(d.agent, now);
         if (far) this.drawInFront(d.agent.x - 28, d.agent.y - 46, 56, 50, d.sortY);
       } else {
+        if (d.fade < 1) ctx.globalAlpha = d.fade;
         drawSprite(ctx, d.key, d.x, d.y, d.frame, d.flip);
+        ctx.globalAlpha = 1;
         if (far) this.drawInFront(d.x, d.y, d.w, d.h, d.sortY);
       }
     }
 
-    this.drawAmbience(now);
+    this.drawAmbience(now, { x0, y0, x1, y1 });
     this.drawHomeMark(now);
 
     for (const a of this.agents) this.drawBubble(a, now);
     ctx.restore();
     this.updateCard();
     this.updateClock();
+  }
+
+  /**
+   * Make tall scenery that stands in front of a villager see-through, as in
+   * farm games where you can still see yourself behind a tree, and let it
+   * turn solid again once they have walked on. A villager counts as hidden
+   * when at least two of four points on their head and body fall on solid
+   * pixels of something drawn after them.
+   */
+  private seeThrough(now: number) {
+    const step = Math.min(100, now - this.fadedAt) / SEE_THROUGH_MS;
+    this.fadedAt = now;
+    const hiding = new Set<Drawable>();
+    const across = Math.ceil(this.ww / CELL);
+    for (const a of this.agents) {
+      if (a.inside) continue;
+      const ax = Math.round(a.x);
+      const ay = Math.round(a.y);
+      const points = [[ax, ay - 24], [ax, ay - 13], [ax - 4, ay - 19], [ax + 4, ay - 19]];
+      for (let cy = Math.max(0, Math.floor((ay - 30) / CELL)); cy <= Math.floor(ay / CELL); cy++) {
+        for (let cx = Math.max(0, Math.floor((ax - 8) / CELL)); cx <= Math.floor((ax + 8) / CELL); cx++) {
+          for (const s of this.cells.get(cy * across + cx) ?? []) {
+            if (s.sortY <= a.y || s.h < SEE_THROUGH_TALL || hiding.has(s)) continue;
+            const solid = this.solidOf(s.key);
+            let covered = 0;
+            for (const [px, py] of points) {
+              const lx = px - s.x;
+              const ly = py - s.y;
+              if (lx < 0 || ly < 0 || lx >= s.w || ly >= s.h) continue;
+              if (solid[ly * s.w + (s.flip ? s.w - 1 - lx : lx)]) covered++;
+            }
+            if (covered >= 2) hiding.add(s);
+          }
+        }
+      }
+    }
+    for (const s of hiding) this.fading.add(s);
+    for (const s of this.fading) {
+      if (hiding.has(s)) s.fade = Math.max(SEE_THROUGH, s.fade - step);
+      else if ((s.fade = Math.min(1, s.fade + step)) === 1) this.fading.delete(s);
+    }
+  }
+
+  /** Which village pixels of a sprite's first frame are solid. */
+  private solidOf(key: string): Uint8Array {
+    let solid = this.solid.get(key);
+    if (solid) return solid;
+    const s = sprite(key);
+    const canvas = document.createElement("canvas");
+    canvas.width = s.w;
+    canvas.height = s.h;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    drawSprite(ctx, key, 0, 0);
+    const data = ctx.getImageData(0, 0, s.w, s.h).data;
+    solid = new Uint8Array(s.w * s.h);
+    for (let i = 0; i < solid.length; i++) solid[i] = data[i * 4 + 3] > 140 ? 1 : 0;
+    this.solid.set(key, solid);
+    return solid;
   }
 
   /** Corner marks round the establishment that is picked, gently pulsing. */
@@ -1257,6 +1445,17 @@ export class Scene {
   }
 
   /** The hour of the day (0 to 24) the village is showing. */
+  /** Which village day it is: on the fast cycle, days since the app started; on the real clock, the date. */
+  private dayNow(now: number): number {
+    const c = this.clock;
+    if (c.mode === "real") {
+      const d = new Date();
+      return Math.floor((d.getTime() - d.getTimezoneOffset() * 60000) / 86400000);
+    }
+    if (c.mode === "cycle") return this.dayBase + Math.floor((c.hour + ((now - c.at) / DAY_MS) * 24) / 24);
+    return this.dayBase;
+  }
+
   private hourNow(now: number): number {
     const c = this.clock;
     if (c.mode === "day") return 12;
@@ -1299,16 +1498,22 @@ export class Scene {
     const { hour, dark } = this.light;
     const minutes = Math.floor((hour % 1) * 6) * 10; // ten-minute steps, so the label is calm
     const time = `${String(Math.floor(hour)).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
-    const text = `${dark > 0.5 ? "☾" : "☀"} ${time} · ${CLOCK_LABEL[this.clock.mode]}`;
+    const symbol = this.ambienceOn ? skySymbol(this.sky, dark > 0.5) : dark > 0.5 ? "☾" : "☀";
+    const text = `${symbol} ${time} · ${CLOCK_LABEL[this.clock.mode]}`;
     if (this.clockButton.textContent !== text) this.clockButton.textContent = text;
   }
 
-  /** Chimney smoke, drifting petals by day, fireflies and lamplight by night. */
-  private drawAmbience(now: number) {
+  /**
+   * Chimney smoke, the weather, the colour of the hour, and the small living
+   * things of day and night (see ambience.ts).
+   */
+  private drawAmbience(now: number, view: View) {
     const ctx = this.ctx;
-    const { dark, warm } = this.light;
+    const { dark, hour } = this.light;
     const WW = this.ww;
     const WH = this.wh;
+    const size = { w: WW, h: WH };
+    const sky = this.ambienceOn ? this.sky : { weather: "clear" as const, rain: 0, cloud: 0, mist: 0 };
 
     for (const chimney of this.chimneys) {
       for (let k = 0; k < 4; k++) {
@@ -1324,7 +1529,12 @@ export class Scene {
       }
     }
 
-    if (dark < 0.5) {
+    if (this.ambienceOn) {
+      this.ambience.drawLife(ctx, view, now, sky, dark);
+      this.ambience.drawCloudShadows(ctx, view, now, sky, dark, size);
+    }
+
+    if (dark < 0.5 && sky.rain < 0.2) {
       // Petals and leaves on the breeze.
       const colors = ["#fbd0dc", "#fff3b0", "#ffffff", "#c9ec9a"];
       for (let i = 0; i < 40; i++) {
@@ -1335,8 +1545,9 @@ export class Scene {
       }
     }
 
-    if (warm > 0) {
-      ctx.fillStyle = `rgba(255, 150, 80, ${0.2 * warm})`;
+    if (this.ambienceOn) this.ambience.drawGrade(ctx, view, hour, sky);
+    else if (this.light.warm > 0) {
+      ctx.fillStyle = `rgba(255, 150, 80, ${0.2 * this.light.warm})`;
       ctx.fillRect(0, 0, WW, WH);
     }
     if (dark > 0) {
@@ -1354,7 +1565,8 @@ export class Scene {
     }
     // The glass of each lit lamp, untouched by the dark.
     for (const { d } of this.lamps) if (d.frame) drawSprite(ctx, "lamp-glow", d.x, d.y);
-    if (dark > 0.5) {
+    if (this.ambienceOn) this.ambience.drawNight(ctx, view, now, dark, this.lights);
+    if (dark > 0.5 && sky.rain < 0.2) {
       for (let i = 0; i < 46; i++) {
         const glow = 0.5 + 0.5 * Math.sin(now / 420 + i * 1.7);
         const x = Math.round(hash(i + 20) * WW + Math.sin(now / 1700 + i * 2) * 14);
@@ -1365,6 +1577,7 @@ export class Scene {
         ctx.fillRect(x, y, 1, 1);
       }
     }
+    if (this.ambienceOn) this.ambience.drawWeather(ctx, view, now, sky, dark, size);
   }
 
   private hop(agent: Agent, now: number): number {
@@ -1374,7 +1587,45 @@ export class Scene {
     const settled = now - agent.arrivedAt;
     if (agent.mood === "done" && settled < 1400) return Math.round(Math.abs(Math.sin(settled / 140)) * 5);
     if (agent.mood === "waiting") return Math.floor(now / 260) % 2;
+    // Waving for attention: a little jump every second or so.
+    if (this.alerted(agent)) {
+      const beat = (now + agent.id * 130) % 1100;
+      return beat < 440 ? Math.round(Math.sin((beat / 440) * Math.PI) * 4) : 0;
+    }
     return 0;
+  }
+
+  /** Whether the villager is sitting down on a bench. */
+  private seated(agent: Agent): boolean {
+    return !agent.path.length && agent.arrivedAt > 0 && agent.mood === "idle" && !!(agent.spot as Hangout | null)?.seat;
+  }
+
+  /**
+   * Which frame of the villager's sheet to draw (see VILLAGER_ROWS in
+   * villager.ts), mirrored or not, and how far up to draw it.
+   */
+  private pose(agent: Agent, now: number, facing: Dir, special: boolean, working: boolean): { frame: number; flip: boolean; lift: number } {
+    const at = (row: number, col: number, flip = false, lift = 0) => ({ frame: row * 4 + col, flip, lift });
+    const wave = (ms: number) => at(ROW.gesture, Math.floor(now / ms) % 2 ? GESTURE.waveB : GESTURE.waveA);
+    if (agent.path.length) return at(agent.dir, Math.floor(now / 110) % 4);
+    if (special) return at(ROW.work, Math.floor(now / (agent.task === "bug" ? 150 : 260)) % 4, facing === 3);
+    if (now - agent.reactAt < REACT_MS) return wave(170);
+    if (this.alerted(agent)) return Math.floor((now + agent.id * 130) / 1100) % 3 ? wave(220) : at(ROW.idle, 0);
+    if (!agent.arrivedAt) return at(facing, 0);
+    const settled = now - agent.arrivedAt;
+    if (agent.mood === "done" && settled < CHEER_MS) return at(ROW.gesture, GESTURE.cheer);
+    if (agent.mood === "sleeping") return at(ROW.gesture, GESTURE.asleep);
+    if (this.seated(agent)) return at(ROW.sit, agent.face, false, SEAT);
+    const greet = now - agent.greetAt;
+    if (greet >= 0 && greet < GREET_MS) return wave(200);
+    // Waiting for an answer: a small wave now and then.
+    if (agent.mood === "waiting") return (now + agent.id * 211) % 3000 < 900 ? wave(220) : at(ROW.idle, 0);
+    // At work, a little bob in the direction of the job.
+    if (working) return at(facing, Math.floor(now / 320) % 2);
+    if (facing !== 0) return at(facing, 0);
+    // Standing about facing us: a blink every few seconds, and a slow breath.
+    const t = (now + agent.id * 997) % 4300;
+    return at(ROW.idle, t < 140 ? 1 : t > 2000 && t < 2900 ? 2 : 0);
   }
 
   private drawAgent(agent: Agent, now: number) {
@@ -1389,17 +1640,15 @@ export class Scene {
     const [ax, ay] = AHEAD[facing];
     const lunge = special ? Math.round(Math.abs(Math.sin(now / (agent.task === "bug" ? 150 : 260) + agent.id)) * (agent.task === "bug" ? 4 : 1)) : 0;
     const x = Math.round(agent.x) + ax * lunge;
-    const walking = agent.path.length > 0;
     const settled = agent.arrivedAt > 0;
     const working = settled && WORK_MOODS.has(agent.mood);
-    const reacting = now - agent.reactAt < 1600;
+    const reacting = now - agent.reactAt < REACT_MS;
 
     if (agent === this.selected) drawSprite(ctx, "ring", x - 11, y - 4);
-    drawSprite(ctx, "shadow", x - 7, y - 2);
+    if (!this.seated(agent)) drawSprite(ctx, "shadow", x - 7, y - 2);
 
-    const step = walking ? Math.floor(now / 110) % 4 : working ? (Math.floor(now / 320) % 2 ? 1 : 0) : 0;
-    const dir = reacting && !walking ? 0 : facing;
-    drawSprite(ctx, agent.d.key, x - 8, y - 30 - hop + ay * lunge, dir * 4 + step);
+    const pose = this.pose(agent, now, facing, special, working);
+    drawSprite(ctx, agent.d.key, x - 8, y - 30 - hop + ay * lunge - pose.lift, pose.frame, pose.flip);
 
     if (!settled || reacting) return;
     if (special && agent.est) {
@@ -1426,13 +1675,20 @@ export class Scene {
   /** The bubble over an agent's head says what it is up to. */
   private drawBubble(agent: Agent, now: number) {
     if (agent.inside) return;
-    const reacting = now - agent.reactAt < 1600;
+    if (this.alerted(agent)) {
+      const x = Math.round(agent.x) - 10;
+      const y = Math.round(agent.y) - 54 - this.hop(agent, now) - (this.seated(agent) ? SEAT : 0);
+      drawSprite(this.ctx, "bubble", x, y);
+      drawSprite(this.ctx, "icon-waiting", x + 4, y + 3);
+      return;
+    }
+    const reacting = now - agent.reactAt < REACT_MS;
     const fresh = agent.arrivedAt > 0 && now - agent.arrivedAt < 2600;
     const always = agent.mood === "thinking" || agent.mood === "waiting" || agent.mood === "sleeping" || (agent.active && agent.task !== "normal");
     if (!reacting && !always && !fresh && agent.arrivedAt > 0) return;
     const icon = reacting ? "happy" : agent.icon;
     const x = Math.round(agent.x) - 10;
-    const y = Math.round(agent.y) - 54 - this.hop(agent, now);
+    const y = Math.round(agent.y) - 54 - this.hop(agent, now) - (this.seated(agent) ? SEAT : 0);
     drawSprite(this.ctx, "bubble", x, y);
     drawSprite(this.ctx, `icon-${icon}`, x + 4, y + 3, icon === "thinking" ? Math.floor(now / 320) : 0);
   }

@@ -19,7 +19,7 @@ export const G = { grass: 0, dirt: 1, soil: 2, water: 3, sand: 4, stone: 5, plan
 export type Dir = 0 | 1 | 2 | 3;
 
 export type Spot = { x: number; y: number; face: Dir };
-export type Hangout = Spot & { label: string; icon: string };
+export type Hangout = Spot & { label: string; icon: string; seat?: boolean };
 
 /** Something standing on the map. (tx, ty) is the bottom-left tile it occupies. */
 export type Obj = {
@@ -514,7 +514,8 @@ export function buildWorld(plans: Plan[] = [], seed = 0): World {
 
   // ---------- the middle: a campfire, or a market that grows with the village ----------
   const social: Hangout[] = [];
-  const meet = (x: number, y: number, face: Dir, label: string, icon: string) => social.push({ ...spot(x, y, face), label, icon });
+  // `seat`: a bench, where the villager sits down.
+  const meet = (x: number, y: number, face: Dir, label: string, icon: string, seat = false) => social.push({ ...spot(x, y, face), label, icon, seat });
   const stalls = stallsFor(n, Math.round(pick(2) * 2 - 1));
   const centre = spot(mx + 8, my + 10, 0);
   reserve(mx, my, mx + PLOT_W - 1, my + PLOT_H - 1);
@@ -562,14 +563,14 @@ export function buildWorld(plans: Plan[] = [], seed = 0): World {
       meet(mx + 8, my + 5, 0, "Listening to the water", "note");
       put("bench", mx + 4, my + 10, { w: 2 });
       put("bench", mx + 11, my + 10, { w: 2 });
-      meet(mx + 4, my + 11, 0, "Resting on a bench", "zzz");
-      meet(mx + 12, my + 11, 0, "Resting on a bench", "zzz");
+      meet(mx + 4, my + 11, 0, "Resting on a bench", "zzz", true);
+      meet(mx + 12, my + 11, 0, "Resting on a bench", "zzz", true);
     } else {
       put("well", mx + 8, my + 8, { w: 2, h: 2 });
       meet(mx + 7, my + 8, 1, "Fetching water at the well", "drop");
       meet(mx + 10, my + 8, 3, "Chatting at the well", "happy");
       put("bench", mx + 11, my + 10, { w: 2 });
-      meet(mx + 11, my + 11, 0, "Resting on a bench", "zzz");
+      meet(mx + 11, my + 11, 0, "Resting on a bench", "zzz", true);
     }
     // Pairs of neighbours catching up.
     for (const [x, y] of [[4, 6], [11, 5], [5, 9], [11, 8], [2, 10], [13, 6]] as const) {

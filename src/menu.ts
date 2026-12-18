@@ -1,9 +1,16 @@
-// The project list, reached from the title screen: pick a project, and its
-// village is built from the project's sessions. A small bar over the village
-// leads back here, and a button here leads back to the title.
+// The repos (projects) and their villages. "Enter the town" on the title
+// screen opens the repo used last; the left panel's Repos tab goes from repo
+// to repo (terminals keep running in all of them); the full list here is
+// reached from the title screen. A small bar over the village leads back to
+// the title.
 
-import { pixelPicture, showSessions } from "./panel.ts";
-import { openProfile } from "./profile.ts";
+import { openDaily } from "./daily.ts";
+import { openHistory, openWindow } from "./history.ts";
+import { notesSide } from "./notes.ts";
+import { pixelPicture, refreshRepoBadges, repoPicture, showSessions } from "./panel.ts";
+import { openPlace, openProfile } from "./profile.ts";
+import { hideRecap, showRecap } from "./recap.ts";
+import { settings } from "./settings.ts";
 import { offerTutorial } from "./tutorial.ts";
 import type { Scene } from "./scene.ts";
 import {
@@ -24,17 +31,23 @@ export function startMenu(
   sessionHost: HTMLElement,
   terminals: {
     setVillage: (project: Project | null, villagers: Villager[]) => void;
+    openSession: (index: number) => void;
     counts: () => Map<string, { open: number; running: number }>;
     onChange: () => void;
   },
   toTitle: () => void,
-): { show: () => void } {
+): {
+  show: () => void;
+  enter: () => Promise<void>;
+  openProject: (project: Project) => Promise<void>;
+  openNotes: (project: string, session: string) => Promise<void>;
+} {
   const onVillage = terminals.setVillage;
   const menu = el("div", "menu");
   const panel = el("div", "menu-panel");
   const list = el("div", "menu-list");
   const note = el("p", "menu-note");
-  const heading = el("h1", "menu-title", "Choose a project");
+  const heading = el("h1", "menu-title", "Choose a repo");
   heading.prepend(pixelPicture("campfire", 2));
   const home = el("button", "menu-back", "← Title");
   home.title = "Back to the title screen";
@@ -43,10 +56,20 @@ export function startMenu(
     toTitle();
   });
   heading.append(home);
+  // The card history and today's summary, from the project list too.
+  const extras = el("div", "menu-extras");
+  const recentButton = el("button", "menu-back", "Recent cards");
+  recentButton.title = "The last cards the notifier showed, and what became of each";
+  recentButton.addEventListener("click", openHistory);
+  const dayButton = el("button", "menu-back", "Today");
+  dayButton.title = "What each session did today";
+  dayButton.addEventListener("click", () => openDaily());
+  extras.append(recentButton, dayButton);
   menu.hidden = true;
   panel.append(
     heading,
-    el("p", "menu-sub", "Each session in the project becomes a villager with a place of its own: a house, a farm, livestock or a lake. The place grows as the session gains history."),
+    el("p", "menu-sub", "Each session in the repo becomes a villager with a place of its own: a house, a farm, livestock or a lake. The place grows as the session gains history. In the town, the left panel's Repos tab goes from repo to repo."),
+    extras,
     note,
     list,
     el("p", "menu-ranks", `Levels: ${RANKS.map((r, i) => `${i + 1} ${r.rank}`).join("  ·  ")}`),
@@ -82,14 +105,24 @@ export function startMenu(
     liveBar.textContent = open ? `${open} open${running ? ` · ${running} running` : ""}` : "";
     liveBar.title = "Sessions open in the terminals, in every project";
     liveBar.classList.toggle("running", running > 0);
+    refreshRepoBadges();
   };
   const liveBar = el("span", "village-title village-live");
   terminals.onChange = showLive;
 
   const bar = el("div", "village-bar");
-  const back = el("button", "", "← Projects");
+  const back = el("button", "", "← Title");
+  back.title = "Back to the title screen. Terminals keep running.";
   const title = el("span", "village-title");
-  bar.append(back, title, liveBar);
+  const lastTime = el("button", "", "Last time");
+  lastTime.title = "What happened in this project's last session, and what to do next";
+  const recentBar = el("button", "", "Recent");
+  recentBar.title = "The last cards the notifier showed, and what became of each";
+  recentBar.addEventListener("click", openHistory);
+  const dayBar = el("button", "", "Today");
+  dayBar.title = "What each session did today: finished, files, working and waiting time";
+  dayBar.addEventListener("click", () => openDaily());
+  bar.append(back, title, liveBar, lastTime, recentBar, dayBar);
   showLive();
   bar.hidden = true;
   sceneHost.append(bar);
@@ -111,6 +144,8 @@ export function startMenu(
         `Keep this village the same on every visit? The app would save its layout in ` +
         `${project.path}/.tiny-claude-town/ (one small file, plus a .gitignore beside it so git never picks it up). ` +
         `Nothing else in the project is touched. Without it, the layout is worked out from the folder's path instead.`;
+      // Asked over the town too, when the repo was picked from the left panel.
+      menu.hidden = false;
       ask.hidden = false;
       list.hidden = true;
       const answer = (yes: boolean) => () => {
@@ -130,15 +165,56 @@ export function startMenu(
     return (await savedSeed(project.id, true)) ?? pathSeed(project);
   };
 
-  const open = async (project: Project, row: HTMLButtonElement) => {
-    row.disabled = true;
+  // "Last time…" opens by itself once a day for each repo: the first visit.
+  const RECAP_KEY = "recap-shown";
+  const todayDate = () => new Date().toLocaleDateString("en-CA");
+  const recapSeenToday = (project: Project) => {
+    try {
+      return JSON.parse(localStorage.getItem(RECAP_KEY) ?? "{}")[project.id] === todayDate();
+    } catch {
+      return false;
+    }
+  };
+  const markRecapSeen = (project: Project) => {
+    try {
+      const seen = JSON.parse(localStorage.getItem(RECAP_KEY) ?? "{}");
+      seen[project.id] = todayDate();
+      localStorage.setItem(RECAP_KEY, JSON.stringify(seen));
+    } catch {
+      // It may open again today.
+    }
+  };
+  // The repo used last, for "Enter the town".
+  const LAST_KEY = "last-repo";
+
+  let onShow: Project | null = null;
+  let shownVillagers: Villager[] = [];
+  /** "Last time…" over the village; Resume opens that session's villager in a terminal. */
+  const recap = (project: Project, villagers: Villager[]) =>
+    void showRecap(sceneHost, project, (session) => {
+      const index = villagers.findIndex((v) => v.session?.id === session);
+      if (index < 0) return false;
+      terminals.openSession(index);
+      return true;
+    });
+
+  const open = async (project: Project, row?: HTMLButtonElement) => {
+    if (row) row.disabled = true;
     note.textContent = `Building ${projectName(project)}…`;
+    if (!bar.hidden) title.textContent = `Going to ${projectName(project)}…`;
     try {
       const sessions = await listSessions(project.id);
       const { villagers, hidden } = villagersFor(sessions);
       scene.setVillage(villagers, await seedFor(project));
-      showSessions(sessionHost, villagers, scene);
-      scene.onProfile = (index, show) => openProfile(villagers, index, show, project);
+      showSessions(sessionHost, villagers, scene, {
+        current: project,
+        list: listProjects,
+        open: (p) => void open(p),
+        counts: terminals.counts,
+      });
+      // An establishment opens a window of its own; its owner is picked out from there.
+      scene.onProfile = (index, show) =>
+        show === "place" ? openPlace(villagers, index, (i) => scene.focus(i)) : openProfile(villagers, index, show, project);
       onVillage(project, villagers);
       const shown = villagers.filter((v) => v.plan).length;
       const agents = villagers.length - shown;
@@ -148,11 +224,25 @@ export function startMenu(
         (hidden ? ` · ${hidden} older not shown` : "");
       menu.hidden = true;
       bar.hidden = false;
+      onShow = project;
+      shownVillagers = villagers;
+      lastTime.onclick = () => recap(project, villagers);
+      hideRecap();
+      if (settings().showRecap && !recapSeenToday(project)) {
+        markRecapSeen(project);
+        recap(project, villagers);
+      }
+      try {
+        localStorage.setItem(LAST_KEY, project.id);
+      } catch {
+        // "Enter the town" falls back to the most recent repo.
+      }
       offerTutorial(scene);
     } catch (e) {
-      note.textContent = `Could not read that project: ${e}`;
+      note.textContent = `Could not read that repo: ${e}`;
+      if (!bar.hidden) title.textContent = `Could not open ${projectName(project)}: ${e}`;
     }
-    row.disabled = false;
+    if (row) row.disabled = false;
   };
 
   const load = async () => {
@@ -172,10 +262,9 @@ export function startMenu(
     for (const p of projects) {
       const row = el("button", "menu-item");
       const meta = `${p.sessions} session${p.sessions === 1 ? "" : "s"} · ${formatBytes(p.bytes)} · active ${formatAgo(p.lastActive)}`;
-      // A bigger project gets a grander picture.
-      const home = p.sessions < 3 ? "tent" : p.sessions < 9 ? "cottage" : p.sessions < 20 ? "library" : "farmhouse";
+      // A bigger repo gets a grander picture.
       const icon = el("span", "menu-icon");
-      icon.append(pixelPicture(home, home === "tent" ? 1 : 0.5));
+      icon.append(pixelPicture(...repoPicture(p)));
       row.append(icon, el("span", "menu-name", projectName(p)), el("span", "menu-path", p.path || p.id), el("span", "menu-meta", meta));
       const badge = el("span", "menu-badge");
       badge.hidden = true;
@@ -188,15 +277,55 @@ export function startMenu(
   };
 
   back.addEventListener("click", () => {
+    hideRecap();
+    onShow = null;
     bar.hidden = true;
-    menu.hidden = false;
     onVillage(null, []);
-    void load();
+    toTitle();
   });
   return {
     show: () => {
       menu.hidden = false;
       void load();
+    },
+    /** Into the town, on the repo used last (or the most recent); the list if there is none. */
+    enter: async () => {
+      const projects = await listProjects().catch(() => [] as Project[]);
+      let last: string | null = null;
+      try {
+        last = localStorage.getItem(LAST_KEY);
+      } catch {
+        // The most recent, then.
+      }
+      const project = projects.find((p) => p.id === last) ?? projects[0];
+      if (!project) {
+        menu.hidden = false;
+        return void load();
+      }
+      await open(project);
+      // It could not be opened: the list says why.
+      if (bar.hidden) {
+        menu.hidden = false;
+        void load();
+      }
+    },
+    /**
+     * Open a session's Notes tab (for a reminder card): its project's village
+     * comes on show, then its profile. A session too old to have a villager
+     * gets its notes in a window of their own.
+     */
+    openNotes: async (projectId: string, session: string) => {
+      const project = (await listProjects().catch(() => [])).find((p) => p.id === projectId);
+      if (project && (onShow?.id !== project.id || bar.hidden)) await open(project);
+      const index = shownVillagers.findIndex((v) => v.session?.id === session);
+      if (project && onShow?.id === project.id && index >= 0) return openProfile(shownVillagers, index, "notes", project);
+      const { body } = openWindow("Notes", "notes-window");
+      body.append(notesSide(session));
+    },
+    /** Put a project's village on show, from wherever the town is (for a notifier card). */
+    openProject: async (project: Project) => {
+      if (onShow?.id === project.id && !bar.hidden) return;
+      await open(project);
     },
   };
 }

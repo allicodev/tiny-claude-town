@@ -25,18 +25,24 @@ stand on, so keep the ground line at the bottom of the image. One tile is
 
 ## Keys and sizes
 
+Our own trees, plants, props and lamps are now painted four times finer
+than the sizes below, and ground tiles twice as fine. A replacement PNG for
+one of them must be that much larger each way (a `lamp` sheet is 128×160:
+two frames of 64×160). `src/art/pictures.json` lists the exact frame size
+and `res` (how many times finer) of each.
+
 | Key | Frame | Sheet layout |
 |---|---|---|
 | `villager-0` … `villager-4` (0 is the main agent) | 16×32 | 4 columns (walk frames) × 4 rows (down, right, up, left) |
-| `tile-grass-0` … `-3`, `tile-dirt`, `tile-soil`, `tile-water`, `tile-sand`, `tile-stone`, `tile-planks` | 16×16 | single |
+| `tile-grass-0` … `-3`, `tile-dirt`, `tile-soil`, `tile-water`, `tile-sand`, `tile-stone`, `tile-planks` | 32×32 (shown 16×16) | single |
 | `water-shine` | 16×16 | 2 frames in a row |
-| `tree-oak`, `tree-maple`, `tree-apple`, `tree-willow` | 48×64 | 3 frames in a row (still, lean left, lean right) |
-| `tree-pine` | 32×56 | 3 frames in a row |
-| `tree-fruit` | 32×48 | 3 frames in a row |
-| `bush`, `bush-berry`, `flower-a/b/c`, `lily` | 16×16 | 3 frames in a row |
-| `stump`, `rock` | 16×16 | single |
-| `tallgrass` | 16×16 | 3 frames in a row |
-| `reeds` | 16×24 | 3 frames in a row |
+| `tree-oak`, `tree-maple`, `tree-apple`, `tree-willow` | 192×256 (shown 48×64) | 3 frames in a row (still, lean left, lean right) |
+| `tree-pine` | 128×224 (shown 32×56) | 3 frames in a row |
+| `tree-fruit` | 128×192 (shown 32×48) | 3 frames in a row |
+| `bush`, `bush-berry`, `flower-a/b/c`, `lily` | 64×64 (shown 16×16) | 3 frames in a row |
+| `stump`, `rock` | 64×64 (shown 16×16) | single |
+| `tallgrass` | 64×64 (shown 16×16) | 3 frames in a row |
+| `reeds` | 64×96 (shown 16×24) | 3 frames in a row |
 | `lamp` | 16×40 | 2 frames in a row (off, lit) |
 | `lamp-glow` | 16×16 | single, drawn over a lit lamp's head at night |
 | `farmhouse` | 96×104 | single |

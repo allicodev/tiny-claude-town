@@ -2,6 +2,7 @@
 // establishment that session keeps. Opened from a villager's card (showing
 // the session first) or from an establishment's (showing the place first).
 
+import { notesSide } from "./notes.ts";
 import { pixelPicture } from "./panel.ts";
 import {
   formatAgo, formatBytes, KIND_NAME, pictureOf, PLACES, progressOf, RANKS, sessionStats, tierOf,
@@ -9,7 +10,7 @@ import {
 } from "./sessions.ts";
 import { characterFor } from "./sprites.ts";
 
-type Side = "session" | "place";
+export type Side = "session" | "place" | "notes";
 
 const count = (n: number) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)}B` : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e4 ? `${Math.round(n / 1e3)}K` : String(n));
 const day = (time: number) => new Date(time).toLocaleDateString(undefined, { year: "numeric", month: "short", day: "numeric" });
@@ -150,7 +151,8 @@ function sessionSide(v: Villager, project: Project): HTMLElement {
   return side;
 }
 
-function placeSide(v: Villager, villagers: Villager[], index: number, showSession: () => void): HTMLElement {
+/** An establishment: whose it is (pressing that picks the villager out), and how it grows. */
+function placeSide(v: Villager, villagers: Villager[], index: number, showOwner: () => void): HTMLElement {
   const { kind, level } = v.plan!;
   const side = el("div", "profile-side");
   const [key, scale, frame] = pictureOf(kind, level);
@@ -161,11 +163,11 @@ function placeSide(v: Villager, villagers: Villager[], index: number, showSessio
   const what = el("div", "profile-who");
   const name = v.place.charAt(0).toUpperCase() + v.place.slice(1);
   what.append(el("h2", "profile-name", name), el("span", "session-level", `${KIND_NAME[kind]} · level ${level} of ${RANKS.length}`));
-  // Who it belongs to; pressing it turns to their session.
+  // Who it belongs to; pressing it picks the villager out in the village.
   const owner = el("button", "profile-owner");
-  owner.title = "Show this session";
+  owner.title = "Show this villager in the village";
   owner.append(pixelPicture(characterFor(v.look), 2, { y: 2, h: 20 }), el("span", "", `Belongs to: ${v.name}`));
-  owner.addEventListener("click", showSession);
+  owner.addEventListener("click", showOwner);
   what.append(owner);
   head.append(picture, what);
 
@@ -207,6 +209,49 @@ function placeSide(v: Villager, villagers: Villager[], index: number, showSessio
 
 let open: { close: () => void } | null = null;
 
+/** Put a window over the town: closes with its x, a click outside, or Escape. */
+function windowWith(box: HTMLElement, close: HTMLButtonElement) {
+  open?.close();
+  const veil = el("div", "profile-veil");
+  veil.append(box);
+  const onKey = (e: KeyboardEvent) => e.key === "Escape" && shut();
+  const shut = () => {
+    veil.remove();
+    window.removeEventListener("keydown", onKey);
+    open = null;
+  };
+  veil.addEventListener("pointerdown", (e) => e.target === veil && shut());
+  close.addEventListener("click", shut);
+  window.addEventListener("keydown", onKey);
+  open = { close: shut };
+  document.body.append(veil);
+  return shut;
+}
+
+/**
+ * Show an establishment: who it belongs to and how it grows with its
+ * owner's experience. Pressing the owner closes the window and calls `pick`,
+ * which picks that villager out in the village.
+ */
+export function openPlace(villagers: Villager[], index: number, pick: (index: number) => void) {
+  const v = villagers[index];
+  if (!v?.plan) return;
+  const box = el("div", `profile place-window tier-${tierOf(v.level).id}`);
+  const head = el("div", "profile-tabs");
+  const close = el("button", "profile-close", "x");
+  close.title = "Close (or click outside)";
+  head.append(el("span", "settings-title", "Establishment"), close);
+  const body = el("div", "profile-body");
+  box.append(head, body);
+  const shut = windowWith(box, close);
+  body.append(
+    placeSide(v, villagers, index, () => {
+      shut();
+      pick(index);
+    }),
+  );
+}
+
 /** Show the profile of one villager's session, starting on the given side. */
 export function openProfile(villagers: Villager[], index: number, show: Side, project: Project) {
   const v = villagers[index];
@@ -219,21 +264,24 @@ export function openProfile(villagers: Villager[], index: number, show: Side, pr
   const body = el("div", "profile-body");
   const close = el("button", "profile-close", "x");
   close.title = "Close (or click outside)";
-  const sides: Record<Side, HTMLElement | null> = { session: null, place: null };
-  const buttons: Record<Side, HTMLButtonElement> = {
+  // The establishment has a window of its own (openPlace); here, the session and its notes.
+  type Tab = Exclude<Side, "place">;
+  const sides: Record<Tab, HTMLElement | null> = { session: null, notes: null };
+  const buttons: Record<Tab, HTMLButtonElement> = {
     session: el("button", "profile-tab", "Session"),
-    place: el("button", "profile-tab", "Establishment"),
+    notes: el("button", "profile-tab", "Notes"),
   };
-  const turnTo = (side: Side) => {
+  buttons.notes.title = "Notes and reminders for this session";
+  const SIDES: Tab[] = ["session", "notes"];
+  const turnTo = (side: Tab) => {
     // Each side is built the first time it is shown.
-    sides[side] ??= side === "session" ? sessionSide(v, project) : placeSide(v, villagers, index, () => turnTo("session"));
+    sides[side] ??= side === "session" ? sessionSide(v, project) : notesSide(v.session!.id);
     body.replaceChildren(sides[side]!);
     body.scrollTop = 0;
-    for (const key of ["session", "place"] as Side[]) buttons[key].classList.toggle("on", key === side);
+    for (const key of SIDES) buttons[key].classList.toggle("on", key === side);
   };
-  buttons.session.addEventListener("click", () => turnTo("session"));
-  buttons.place.addEventListener("click", () => turnTo("place"));
-  tabs.append(buttons.session, buttons.place, close);
+  for (const key of SIDES) buttons[key].addEventListener("click", () => turnTo(key));
+  tabs.append(buttons.session, buttons.notes, close);
   box.append(tabs, body);
   veil.append(box);
 
@@ -248,5 +296,5 @@ export function openProfile(villagers: Villager[], index: number, show: Side, pr
   window.addEventListener("keydown", onKey);
   open = { close: shut };
   document.body.append(veil);
-  turnTo(show);
+  turnTo(show === "place" ? "session" : show);
 }

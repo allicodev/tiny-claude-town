@@ -1,7 +1,10 @@
 // The title screen: the first thing shown. A picture of the town, the way
-// in ("Open a repo"), and a check that this machine has what the app needs.
+// in ("Enter the town", on the repo used last, or "Choose a repo" for the
+// full list), and a check that this machine has what the app needs.
 
 import { invoke } from "@tauri-apps/api/core";
+import { relaunch } from "@tauri-apps/plugin-process";
+import { check as checkUpdate } from "@tauri-apps/plugin-updater";
 import { version } from "../package.json";
 import { IN_APP } from "./sessions.ts";
 import { buildSprites, characterFor, drawSprite, sprite } from "./sprites.ts";
@@ -155,20 +158,28 @@ function paint(ctx: CanvasRenderingContext2D, w: number, h: number, now: number)
 // What the machine needs
 // ---------------------------------------------------------------------------
 
-/** `fix`: a script the app can put right itself, with the button under the row. */
-type Check = { id: string; ok: boolean; detail: string; fix?: string };
+/**
+ * `fix`: something the app can put right itself, with the button under the
+ * row. `how`: exactly what is in the way, to copy. `restore`: a script the
+ * app changed, whose original it can put back.
+ */
+type Check = { id: string; ok: boolean; detail: string; fix?: string; how?: string; restore?: string };
 
 /** For each check: its name, and what to do when it fails. */
 const CHECKS: Record<string, { label: string; fix: string }> = {
   claude: { label: "Claude Code", fix: "Install Claude Code and check that `claude` runs in your terminal. Until then, terminals here cannot start." },
   shell: { label: "Login shell", fix: "Set SHELL to a shell that exists, such as /bin/zsh." },
   sessions: { label: "Stored sessions", fix: "Run `claude` in a project once. Its sessions then show up here as villagers." },
+  hook: {
+    label: "Hook link",
+    fix: "Claude's hooks send events to the town through a socket, with nc. A test event did not get through, so villagers and cards will not follow the sessions.",
+  },
   notifier: {
     label: "Notifier",
     fix: "Your own notifier hook would pop up as well as the town's cards. Add the line from the README to the top of its script, so it stays quiet for the town's sessions.",
   },
 };
-const ORDER = ["claude", "shell", "sessions", "notifier"];
+const ORDER = ["claude", "shell", "sessions", "hook", "notifier"];
 
 /** What the notifier row says when the app can add that line itself. */
 const QUIET_FIX = "Your own notifier would pop up as well as the town's cards. The town can add one line to the top of its script, so it stays quiet for the town's sessions and works as before everywhere else. A copy of the script as it is now is kept beside it.";
@@ -178,23 +189,31 @@ const QUIET_FIX = "Your own notifier would pop up as well as the town's cards. T
 // ---------------------------------------------------------------------------
 
 /**
- * Put up the title screen. `openList` is called when "Open a repo" is
- * pressed, after the screen has been taken down; `show` brings it back.
+ * Put up the title screen. `enter` is called when "Enter the town" is
+ * pressed, `openList` for "Choose a repo", after the screen has been taken
+ * down; `show` brings it back.
  */
-export function startTitle(openList: () => void): { show: () => void } {
+export function startTitle(openList: () => void, enter: () => void): { show: () => void; hide: () => void } {
   const screen = el("div", "title");
   const art = el("canvas", "title-art");
   const ctx = art.getContext("2d")!;
   const top = el("div", "title-top");
   top.append(el("h1", "title-name", "Tiny Claude Town"), el("p", "title-tag", "Your Claude Code sessions, living in a pixel village"));
   const panel = el("div", "title-panel");
-  const openButton = el("button", "title-open", "Open a repo");
+  const openButton = el("button", "title-open", "Enter the town");
+  openButton.title = "Straight into the village of the repo you used last. The left panel's Repos tab goes to the others.";
+  const listButton = el("button", "title-again title-list", "Choose a repo");
+  listButton.title = "All your repos, to pick one";
+  const ways = el("div", "title-ways");
+  ways.append(openButton, listButton);
   const checks = el("div", "title-checks");
   const verdict = el("p", "title-verdict");
   const again = el("button", "title-again", "Check again");
   const foot = el("div", "title-foot");
   foot.append(verdict, again);
-  panel.append(openButton, checks, foot);
+  const update = el("div", "title-update");
+  update.hidden = true;
+  panel.append(ways, checks, foot, update);
   screen.append(art, top, panel, el("span", "title-version", `v${version.split(".").slice(0, 2).join(".")}`));
   document.body.append(screen);
 
@@ -209,12 +228,18 @@ export function startTitle(openList: () => void): { show: () => void } {
     const scale = Math.max(1, Math.round(window.innerHeight / 290));
     const w = Math.ceil(window.innerWidth / scale);
     const h = Math.ceil(window.innerHeight / scale);
-    if (art.width !== w || art.height !== h) {
-      art.width = w;
-      art.height = h;
+    // The sprites are painted up to four times finer than the picture's own
+    // grid, so the canvas holds as many of those finer pixels as the screen
+    // can show; otherwise they would be averaged down and look blurred.
+    const onScreen = scale * (window.devicePixelRatio || 1);
+    const fine = onScreen > 2 ? 4 : onScreen > 1 ? 2 : 1;
+    if (art.width !== w * fine || art.height !== h * fine) {
+      art.width = w * fine;
+      art.height = h * fine;
       art.style.width = `${w * scale}px`;
       art.style.height = `${h * scale}px`;
     }
+    ctx.setTransform(fine, 0, 0, fine, 0, 0);
     ctx.imageSmoothingEnabled = false;
     paint(ctx, w, h, now);
   };
@@ -237,15 +262,64 @@ export function startTitle(openList: () => void): { show: () => void } {
     again.hidden = !IN_APP;
     if (!found) return;
     checks.replaceChildren();
+    /** Exactly what is in the way, in a box, with a button to copy it. */
+    const how = (text: string) => {
+      const box = el("div", "title-how");
+      const pre = el("pre", "title-how-text", text);
+      const copy = el("button", "title-again title-how-copy", "Copy");
+      copy.addEventListener("click", () => {
+        void navigator.clipboard.writeText(text).then(
+          () => (copy.textContent = "Copied"),
+          () => (copy.textContent = "Could not copy"),
+        );
+      });
+      box.append(pre, copy);
+      return box;
+    };
+    /** A button under a row that runs a command, then checks again. */
+    const fixButton = (label: string, title: string, run: () => Promise<unknown>, into: HTMLElement) => {
+      const go = el("button", "title-again title-fix-go", label);
+      go.title = title;
+      go.addEventListener("click", async () => {
+        go.disabled = true;
+        try {
+          await run();
+          void check();
+        } catch (e) {
+          go.disabled = false;
+          into.append(el("p", "title-fix-error", `Could not change it: ${e}`));
+        }
+      });
+      return go;
+    };
     for (const id of ORDER) {
       const result = found.find((c) => c.id === id);
       if (!result) continue;
       const row = el("div", `title-check ${result.ok ? "ok" : "bad"}`);
       row.append(el("span", "title-mark", result.ok ? "OK" : "!"), el("span", "title-what", CHECKS[id].label), el("span", "title-detail", result.detail));
       checks.append(row);
+      // A script the app changed can be put back as it was, whether or not the check passes.
+      if (result.restore) {
+        const back = el("div", "title-fix title-restore");
+        const script = result.restore;
+        back.append(
+          el("p", "title-fix-text", `The town added a line to ${script.split("/").pop()}. Its original is kept beside it.`),
+          fixButton("Restore original", script, () => invoke("restore_notifier", { path: script }), back),
+        );
+        checks.append(back);
+      }
       if (result.ok) continue;
+      if (id === "hook") {
+        const fix = el("div", "title-fix");
+        fix.append(el("p", "title-fix-text", CHECKS[id].fix));
+        if (result.how) fix.append(how(result.how));
+        if (result.fix === "socket") fix.append(fixButton("Reopen the socket", "Open the town's hook socket again", () => invoke("hook_reopen"), fix));
+        checks.append(fix);
+        continue;
+      }
       if (!result.fix) {
         checks.append(el("p", "title-fix", CHECKS[id].fix));
+        if (result.how) checks.append(how(result.how));
         continue;
       }
       // The app can put this one right: say what it would change, and offer to.
@@ -264,6 +338,7 @@ export function startTitle(openList: () => void): { show: () => void } {
         }
       });
       fix.append(el("p", "title-fix-text", QUIET_FIX), go);
+      if (result.how) fix.append(how(result.how));
       checks.append(fix);
     }
     const missing = found.filter((c) => !c.ok).length;
@@ -271,8 +346,43 @@ export function startTitle(openList: () => void): { show: () => void } {
     verdict.classList.toggle("bad", missing > 0);
   };
 
+  // A newer version on GitHub: offer it, once a launch. Nothing is said when
+  // there is none, or when the check cannot be made (offline, no release yet).
+  let looked = false;
+  const lookForUpdate = async () => {
+    if (!IN_APP || looked || import.meta.env.DEV) return;
+    looked = true;
+    try {
+      const found = await checkUpdate();
+      if (!found) return;
+      const go = el("button", "title-again title-fix-go", "Update and restart");
+      update.replaceChildren(el("p", "title-update-text", `Version ${found.version} is out (you have ${version}).`), go);
+      update.hidden = false;
+      go.addEventListener("click", async () => {
+        go.disabled = true;
+        go.textContent = "Downloading…";
+        try {
+          await found.downloadAndInstall();
+          await relaunch();
+        } catch (e) {
+          go.disabled = false;
+          go.textContent = "Try again";
+          update.append(el("p", "title-fix-error", `Could not update: ${e}`));
+        }
+      });
+    } catch {
+      // No update information: carry on with this version.
+    }
+  };
+
+  const hide = () => {
+    screen.hidden = true;
+    cancelAnimationFrame(frame);
+  };
+
   const show = () => {
     screen.hidden = false;
+    void lookForUpdate();
     cancelAnimationFrame(frame);
     last = 0;
     frame = requestAnimationFrame(draw);
@@ -280,11 +390,14 @@ export function startTitle(openList: () => void): { show: () => void } {
     openButton.focus();
   };
   openButton.addEventListener("click", () => {
-    screen.hidden = true;
-    cancelAnimationFrame(frame);
+    hide();
+    enter();
+  });
+  listButton.addEventListener("click", () => {
+    hide();
     openList();
   });
   again.addEventListener("click", () => void check());
   show();
-  return { show };
+  return { show, hide };
 }

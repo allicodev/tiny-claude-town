@@ -1,9 +1,31 @@
 # Tiny Claude Town: ideas for later
 
-A list of improvements to pick from in the future. Nothing here is started yet.
-Suggested next three: **1**, **5** and **14**.
+A list of improvements to pick from in the future. What is built is listed
+under "Done". Still open: **17**, then **20** and **21** (the VS Code
+extension comes last).
 
-## Bugs
+## Done on 2026-12-18
+
+Bugs B1 to B5, and ideas 1, 2 to 8, 9, 10, 11 to 13, 15, 16, 18 and 19,
+are built (not yet tried by hand in the app). Notes for trying them:
+
+- **B1/B5:** Shift+Enter sends Esc then Return (Claude Code's new line);
+  Cmd+Backspace sends Ctrl+U.
+- **B2:** the notifier window takes the first click.
+- **B3:** the backend refuses to show the notifier while the town is the
+  focused window, unless the hotkey or the menu bar icon asks.
+- **B4:** opening or answering a card switches the town to that card's
+  project and terminal, and brings the town forward.
+- **18:** needs a first release tagged on GitHub, and the secret
+  `TAURI_SIGNING_PRIVATE_KEY` (see README, Run). The key pair is in
+  `~/.tauri/`; keep the private key safe.
+
+Also built on 2026-12-18: **14** (terminals survive a reload of the page:
+the backend keeps them and their recent output, and the page takes them up
+again) and **22** (session notes: the profile's Notes tab; Claude adds notes
+and reminders there when asked, a reminder comes as a card when due).
+
+## Bugs (fixed, see above)
 
 Reported on 2026-12-14 (B1 to B3) and 2026-12-15 (B4, B5), to fix later.
 The "lead" lines are unconfirmed guesses at the cause, not findings.

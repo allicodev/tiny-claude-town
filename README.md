@@ -1,7 +1,13 @@
 # Tiny Claude Town
 
 Claude Code in a Mac window, with a pixel village that shows what Claude and
-its subagents are doing.
+its subagents are doing. What changed in each version: `CHANGELOG.md`.
+
+- **Getting in:** the title screen's **Enter the town** opens the repo you
+  used last; **Choose a repo** lists them all. In the town, the left panel's
+  **Repos** tab goes from repo to repo, and terminals keep running in all of
+  them. Clicking an establishment shows whose it is (press the owner to pick
+  that villager out) and how it grows.
 
 - **Terminals (right panel):** real terminals running the `claude` CLI, one
   tab per session. Pick a villager and press **Terminal** to resume their
@@ -37,15 +43,68 @@ its subagents are doing.
   `~/.claude/settings.json` that fire on Notification, Stop and
   PermissionRequest, and when one runs a shell script without that line,
   "Make it quiet in town" adds it after the `#!` line, keeping a copy of the
-  script as it was in `<script>.bak-tiny-claude-town`.
+  script as it was in `<script>.bak-tiny-claude-town`; "Restore original"
+  puts that copy back.
+  - Cards from one session stack into one (with a count, the older ones
+    folded behind the newest). An edit ask shows a coloured line diff. An ask
+    counts down to the 30 minutes after which the terminal decides, and
+    nudges in the last two.
+  - Settings choose which events make a card (asks, done, done only for
+    tasks of some length, waiting), and quiet hours (by the clock, or while
+    macOS Focus is on, if the app can read it) that hold cards back or only
+    mute the chime, then show what came in.
+  - A hotkey (⌃⌥N by default) brings the top card forward from any app:
+    A allows, D says no, Enter replies, O opens, X dismisses, the arrows pick
+    a card, Esc hides.
+  - "Recent" (in the bar over the village, and on the project list) lists the
+    last 20 cards and what became of each. "Today" shows what each session
+    finished, the files it touched, and its time working against waiting on
+    you. A summary card comes once for each day of work: today's at the hour
+    set in Settings, or, when you open the town on a later day, the last day
+    with work you have not seen yet.
+  - The villager whose session waits on you jumps under a "!" in the village.
+- **Menu bar icon:** a tiny pixel villager with the number of sessions
+  waiting on you. Its menu shows the notifier or opens the town. While it is
+  on, closing the town only hides it (Quit is in the icon's menu).
+- **Outside the town (opt-in):** Settings, Notifier, "Cards for sessions
+  outside the town" installs a small script in
+  `~/.claude/tiny-claude-town/` and a global hook in `~/.claude/settings.json`
+  (a copy is kept first), so `claude` started in any terminal shows cards here
+  while the town runs; it does nothing while it does not. The same button
+  removes both.
+- **Notes:** each session's profile has a Notes tab: notes and reminders to
+  come back to, added or deleted there. Claude adds them too: in a session,
+  ask it to remember something, or say "remind me on June 24, 2027 to…".
+  When a session starts, the town tells Claude where its notes go (one small
+  JSON file each, in the app's data folder, never in the project) and which
+  notes it has. A note with a date comes back as a card when it is due (a
+  date alone means 9:00), and its villager jumps under a "!" until then.
+- **Reloads:** terminals keep running if the page reloads (a hot reload in
+  development, or a crash of the page): the town takes them up again and
+  redraws their recent output.
+- **Last time…:** opening a project shows what its last session did
+  (prompts, files, commits, tests, unfinished tasks, Claude's last words) and
+  a suggested next step, from the transcript, `git status` and a TODO file.
+  It opens by itself on the first visit to a repo each day; the **Last time**
+  button opens it whenever you like.
 
 ## Run
 
 ```sh
 npm install
 npm run tauri dev     # development window with hot reload
-npm run tauri build   # builds the app and a disk image for this Mac
+npm run build:app     # builds the app and a disk image for this Mac
+npm run build:clean   # the same, after deleting the old bundle
 ```
+
+**Updates:** installed copies check GitHub releases on the title screen and
+offer to update. Updates are signed: `npm run build:app` signs with
+`~/.tauri/tiny-claude-town.key` (or `TAURI_SIGNING_PRIVATE_KEY`), and builds
+without update files when there is no key. Pushing a tag such as `v1.1.0`
+runs `.github/workflows/release.yml`, which builds and publishes the release
+with its `latest.json`; it needs the key's contents as the repository secret
+`TAURI_SIGNING_PRIVATE_KEY`. Raise the version in `package.json`,
+`src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` before tagging.
 
 Requires Node, Rust, and the `claude` CLI on your PATH. The title screen
 checks the last of these, and the rest of what the app needs, each time it
@@ -69,9 +128,10 @@ right-click, Open (or System Settings, Privacy & Security, Open Anyway).
 - `src/tutorial.ts` is the tour shown when a project opens, until "Don't
   show again" is ticked; `src/settings.ts` holds the settings and can replay it.
 - `src/title.ts` is the first screen: a picture of the town painted from
-  the village's own sprites, the "Open a repo" button, and a check that the
-  machine has what the app needs (`check_ready` in `lib.rs`).
-- `src/menu.ts` is the project list: pick a project and its village is built.
+  the village's own sprites, "Enter the town" and "Choose a repo", and a
+  check that the machine has what the app needs (`check_ready` in `lib.rs`).
+- `src/menu.ts` builds a repo's village, from the title screen, the full
+  repo list or the left panel's Repos tab (`src/panel.ts`).
 - `src/sessions.ts` turns a project's stored sessions into villagers. Each
   session owns one establishment: a house, a farm, livestock or a lake
   (fixed by the session's id). Its transcript size sets its level, 1 to 7
@@ -115,24 +175,24 @@ right-click, Open (or System Settings, Privacy & Security, Open Anyway).
   walkable tiles and the spots villagers work and meet at.
 - `src/scene.ts` runs the camera, the agents, the animals and clicks.
 - `src/pathfind.ts` finds a walking route between two tiles.
-- `src/sprites.ts` holds every picture, looked up by key. The stone and
-  plank tiles, the villagers and their speech icons are still drawn by code
-  here; everything else is loaded from `src/art/`.
-- `src/art/*.sprites.json` is our own art, kept as pixel grids we improve
-  over time: `trees.sprites.json` for trees, `plants.sprites.json` for
-  bushes, flowers, reeds and lily pads, `lamps.sprites.json` for street lamps,
-  `props.sprites.json` for benches, fences and other objects,
-  `buildings.sprites.json` for every building,
-  `crops.sprites.json`, `animals.sprites.json`, and `ground.sprites.json`
-  for grass, soil, water, sand and the dirt path. Each sprite has a size, a
-  palette (one character per colour) and either `rows` (one picture) or
-  `frames` (several), one character per pixel, with `.` for see-through.
-  Rows are stored packed (`12a` is twelve `a` pixels, `7(l3kh)` is the group
-  `l3kh` seven times, `=` repeats the row above; `src/spriteCodec.ts` has the full list), and plain rows work too.
-  `node scripts/pack-sprites.mjs --unpack` writes plain rows for editing by
-  hand and `node scripts/pack-sprites.mjs` packs them again. Palette keys
-  must be letters.
-  Trees and plants with three frames sway (still, lean left, lean right);
-  `lamp` has two frames, off then lit. Saving the file reloads the village.
+- `src/sprites.ts` holds every picture, looked up by key. The villagers,
+  their speech icons and small effects are drawn by code here, four times
+  finer than the village grid; everything else is loaded from `src/art/`.
+- `src/art/pictures/*.png` is our fine art, painted at four picture pixels
+  to each village pixel (two for ground tiles). Scripts paint them and list
+  them in `src/art/pictures.json` (size, frames, and how far a picture
+  sways): `node scripts/make-trees.mjs` for trees, `make-plants.mjs` for
+  bushes, flowers, reeds, lily pads, tall grass, rocks, stumps and logs,
+  `make-props.mjs` for benches, fences, the campfire, street lamps and
+  other objects, `make-ground.mjs` for grass, the dirt path, soil,
+  water, sand, paving and planks, `make-buildings.mjs` for the houses,
+  barn, coop, library, workshop and greenhouse, `make-landmarks.mjs` for
+  the windmill, silo, stalls, tent, fountain and well, `make-crops.mjs`
+  and `make-animals.mjs`. To change a picture, change its painter
+  or recipe in the script and run it again. `scripts/lib/paint.mjs` holds
+  the painting tools they share. The app loads these files before it
+  starts (`src/boot.ts`).
+  Trees and plants sway (still, lean left, lean right); `lamp` has two
+  frames, off then lit.
 - `public/sprites/` takes PNGs that override either of the above; see the
   README there.

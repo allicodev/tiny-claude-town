@@ -21,7 +21,7 @@ import { record } from "./history.ts";
 import { deleteNote, dueAt, formatRemind, reminders } from "./notes.ts";
 import { pixelPicture, refreshNoteBadges } from "./panel.ts";
 import { onSettings, settings } from "./settings.ts";
-import { characterFor } from "./sprites.ts";
+import { portraitFor, type Mood as Face } from "./sprites.ts";
 
 /** A question from AskUserQuestion, as Claude Code sends it. */
 export type Question = {
@@ -145,11 +145,13 @@ const markReminderShown = (key: string) => {
 };
 
 const faces = new Map<string, string>();
-function faceOf(look: string): string {
-  let face = faces.get(look);
+/** The villager's portrait as a picture the notifier window can show, with the mood of the card. */
+function faceOf(look: string, mood: Face = "calm"): string {
+  const key = portraitFor(look, mood);
+  let face = faces.get(key);
   if (!face) {
-    face = pixelPicture(characterFor(look), 1, { y: 2, h: 20 }).toDataURL();
-    faces.set(look, face);
+    face = pixelPicture(key, 1).toDataURL();
+    faces.set(key, face);
   }
   return face;
 }
@@ -338,12 +340,13 @@ export function startPost(goTo: (term: number, focus: boolean) => void, openNote
         const expires = e.expires ?? 0;
         if (tool === "AskUserQuestion" && e.questions?.length) {
           const many = e.questions.length > 1;
-          add({ ...base, kind: "question", title: many ? `${e.questions.length} questions for you` : "A question for you", text: "", questions: e.questions, reply: false, expires }, e.ask);
+          add({ ...base, face: faceOf(who.look, "worried"), kind: "question", title: many ? `${e.questions.length} questions for you` : "A question for you", text: "", questions: e.questions, reply: false, expires }, e.ask);
         } else {
           const words = TOOL_WORDS[tool] ?? `use ${tool}`;
           add(
             {
               ...base,
+              face: faceOf(who.look, "worried"),
               kind: "permission",
               title: "Needs your OK",
               text: `Wants to ${words}.${e.input.description ? ` ${e.input.description}` : ""}`,
@@ -365,7 +368,7 @@ export function startPost(goTo: (term: number, focus: boolean) => void, openNote
         if (focused || !s.notifier || !s.notifyDone) break;
         // A quick task is not worth a card.
         if (s.shortDone > 0 && began !== undefined && Date.now() - began < s.shortDone * 1000) break;
-        add({ ...base, kind: "done", title: "Done", text: e.last?.trim() || "Finished, and waiting for what's next.", reply: !e.outside });
+        add({ ...base, face: faceOf(who.look, "happy"), kind: "done", title: "Done", text: e.last?.trim() || "Finished, and waiting for what's next.", reply: !e.outside });
         changed = true;
         break;
       }

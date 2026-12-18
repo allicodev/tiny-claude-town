@@ -28,6 +28,19 @@ its subagents are doing. What changed in each version: `CHANGELOG.md`.
   - anything else: the ordinary work (watering, feeding, fishing; at a house
     they simply go indoors).
 
+- **Villagers come alive:** they sit on benches, wave hello to neighbours,
+  wave back when clicked, wave for attention when their session needs you,
+  cheer when a task is done and doze off when asleep. A tree or building
+  turns see-through while someone walks behind it. Clicking a villager shows
+  a card with their portrait, whose face follows the session (focused at
+  work, happy when done, worried when it needs you, tired when asleep).
+- **Day and night:** the clock button switches between a fast day cycle,
+  your real clock, always day and always night. Each village day has its
+  own weather (clear, cloudy, a spell of rain, or fog), and each hour its
+  own light: pink dawn, gold late afternoon, blue dusk, then lamplight and
+  fireflies. By day cloud shadows drift over the ground, butterflies keep
+  to the flowers and birds fly over. Settings, Display, "Weather and
+  ambience" turns the extras off.
 - **Notifier:** while the town is in the background, a small pixel window in
   the top-right corner of the screen shows a card when a session is done,
   needs your OK, asks a question, or is waiting. Reply, Allow, Always allow,
@@ -153,12 +166,20 @@ right-click, Open (or System Settings, Privacy & Security, Open Anyway).
   settle around it at random, as near as they find room, and a winding path
   is trodden from each one to the middle. The map is sized to fit, so fewer
   sessions give a smaller map. At most 24 sessions are shown.
-- Every villager is drawn from who they are: `characterFor(text)` in
-  `src/sprites.ts` takes anything that identifies a person (a session id
-  here) and always returns the same, one-of-a-kind character for it: skin,
-  hair and hairstyle, hat, clothes, glasses, beard and so on. A session's
-  villager is named after the session's title and labelled with its size
-  and rank.
+- Every villager is drawn from who they are: `characterFor(text)` (in
+  `src/sprites.ts`, painted by `src/villager.ts`) takes anything that
+  identifies a person (a session id here) and always returns the same,
+  one-of-a-kind character for it, put together from parts: build and
+  height, face (eyes, brows, nose, mouth), hair (19 styles), hat, top,
+  trousers, shorts or skirt, shoes, glasses, beard, bag, earrings and
+  colours. No picture is stored per villager. Each sheet has eight rows:
+  walking down, right, up and left, then idle (blink, breathe), sitting,
+  working (a mallet swing) and gestures (waving, cheering, asleep); see
+  `VILLAGER_ROWS`. `portraitFor(text, mood)` gives the same villager's
+  head-and-shoulders portrait with one of five moods, for the click card,
+  the session list, the profile and the notifier. `src/ink.ts` is the small
+  pixel painter they use. A session's villager is named after the
+  session's title and labelled with its size and rank.
 - A villager whose session is active works at its own establishment.
   Everyone else keeps moving. Each time they finish what they were doing
   (6 to 20 seconds after arriving) one roll picks what is next: 60% join
@@ -173,11 +194,16 @@ right-click, Open (or System Settings, Privacy & Security, Open Anyway).
 - `src/main.ts` maps hook events to moods.
 - `src/world.ts` generates the village: ground, establishments, the middle,
   walkable tiles and the spots villagers work and meet at.
-- `src/scene.ts` runs the camera, the agents, the animals and clicks.
+- `src/scene.ts` runs the camera, the agents, the animals and clicks, picks
+  each villager's pose, and makes scenery see-through over villagers.
+- `src/ambience.ts` holds the weather and the feel of each hour: the colour
+  of the light, cloud shadows, mist, rain, birds, butterflies and
+  flickering lamplight.
 - `src/pathfind.ts` finds a walking route between two tiles.
-- `src/sprites.ts` holds every picture, looked up by key. The villagers,
-  their speech icons and small effects are drawn by code here, four times
-  finer than the village grid; everything else is loaded from `src/art/`.
+- `src/sprites.ts` holds every picture, looked up by key. Villagers and
+  portraits (from `src/villager.ts`), speech icons and small effects are
+  drawn by code, four times finer than the village grid; everything else is
+  loaded from `src/art/`.
 - `src/art/pictures/*.png` is our fine art, painted at four picture pixels
   to each village pixel (two for ground tiles). Scripts paint them and list
   them in `src/art/pictures.json` (size, frames, and how far a picture

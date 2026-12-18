@@ -8,7 +8,7 @@ import {
   formatAgo, formatBytes, KIND_NAME, pictureOf, PLACES, progressOf, RANKS, sessionStats, tierOf,
   type Project, type SessionStats, type Villager,
 } from "./sessions.ts";
-import { characterFor } from "./sprites.ts";
+import { portraitFor } from "./sprites.ts";
 
 export type Side = "session" | "place" | "notes";
 
@@ -78,7 +78,7 @@ function sessionSide(v: Villager, project: Project): HTMLElement {
 
   const head = el("div", "profile-head");
   const face = el("span", "profile-face");
-  face.append(pixelPicture(characterFor(v.look), 5, { y: 2, h: 20 }));
+  face.append(pixelPicture(portraitFor(v.look, "happy"), 3));
   const who = el("div", "profile-who");
   const bar = el("span", "session-bar");
   const fill = el("span", "session-bar-fill");
@@ -166,7 +166,7 @@ function placeSide(v: Villager, villagers: Villager[], index: number, showOwner:
   // Who it belongs to; pressing it picks the villager out in the village.
   const owner = el("button", "profile-owner");
   owner.title = "Show this villager in the village";
-  owner.append(pixelPicture(characterFor(v.look), 2, { y: 2, h: 20 }), el("span", "", `Belongs to: ${v.name}`));
+  owner.append(pixelPicture(portraitFor(v.look), 1), el("span", "", `Belongs to: ${v.name}`));
   owner.addEventListener("click", showOwner);
   what.append(owner);
   head.append(picture, what);

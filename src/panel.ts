@@ -4,7 +4,7 @@
 import { dueAt, noteCounts, onNotesChanged, reminders } from "./notes.ts";
 import type { Scene } from "./scene.ts";
 import { formatAgo, formatBytes, progressOf, projectName, RANKS, tierOf, TIERS, type Project, type Villager } from "./sessions.ts";
-import { characterFor, sprite } from "./sprites.ts";
+import { portraitFor, sprite } from "./sprites.ts";
 
 /** A picture of a sprite's first frame (or part of it), scaled up with hard pixels. */
 export function pixelPicture(key: string, scale: number, crop?: { y: number; h: number }, frame = 0): HTMLCanvasElement {
@@ -215,7 +215,7 @@ export function showSessions(host: HTMLElement, villagers: Villager[], scene: Sc
 
       // Head and shoulders of the villager, as they look in the village.
       const face = make("span", "session-face");
-      face.append(pixelPicture(characterFor(v.look), 3, { y: 2, h: 20 }));
+      face.append(pixelPicture(portraitFor(v.look), 1.5));
       face.append(make("span", "session-busy"));
 
       const text = make("span", "session-text");

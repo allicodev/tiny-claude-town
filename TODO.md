@@ -1,8 +1,9 @@
 # Tiny Claude Town: ideas for later
 
 A list of improvements to pick from in the future. What is built is listed
-under "Done". Still open: **17**, the art touch-ups **23** to **25**, then
-**20** and **21** (the VS Code extension comes last).
+under "Done". Still open: **17** and the art touch-ups **23** to **25**.
+The VS Code extension (**20**, **21**) is built on the `vscode-extension`
+branch and waits for a try in a real VS Code window.
 
 ## Done on 2026-12-18
 
@@ -156,8 +157,12 @@ villagers were rebuilt from parts.
 
 ## VS Code extension
 
-Not built or tested yet; the notes below are from the VS Code extension API
-as understood on 2026-12-14, so confirm each one before relying on it.
+Built on 2026-12-18 in `vscode/` (see `vscode/README.md`), with both items
+below. Checked: the data, notes and recap code against real projects, the
+hook socket with `nc` (a held permission answered from the town), the
+`claude` wrapper, and the page in VS Code mode in a browser. Not yet tried
+inside VS Code itself: the Town tab, its terminals and its notifications.
+Still to do: a publisher account on the Marketplace and Open VSX.
 
 20. **Tiny Claude Town as a VS Code extension.** A second shell around the
     same front end, beside the Tauri app (which stays the main product).

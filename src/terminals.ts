@@ -8,8 +8,8 @@
 
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke } from "./host.ts";
+import { HOST, listen } from "./host.ts";
 import { outsideWho, startPost, type Card, type HookEvent } from "./notify.ts";
 import { markSession } from "./panel.ts";
 import type { Scene, Task } from "./scene.ts";
@@ -65,6 +65,28 @@ function decode(b64: string): Uint8Array {
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
   return bytes;
 }
+
+/**
+ * In VS Code the terminals are VS Code's own: the extension opens them, and
+ * this side only keeps track of what each one is doing. A tab there holds a
+ * stand-in for the terminal widget, which shows and sends nothing.
+ */
+const EXTERNAL = HOST === "vscode";
+const nothing = { dispose() {} };
+const headless = () =>
+  ({
+    cols: 120,
+    rows: 30,
+    open() {},
+    loadAddon() {},
+    focus() {},
+    write() {},
+    writeln() {},
+    dispose() {},
+    onData: () => nothing,
+    onResize: () => nothing,
+    attachCustomKeyEventHandler() {},
+  }) as unknown as Terminal;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -222,9 +244,12 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
    */
   const open = async (forProject: Project, session: string | null, title: string, attach?: { id: number; resumed: boolean }) => {
     const already = tabs.find((t) => session && t.session === session && t.project.id === forProject.id && t.state !== "ended");
-    if (already && !attach) return show(already);
+    if (already && !attach) {
+      if (EXTERNAL) void invoke("term_show", { id: already.id });
+      return show(already);
+    }
 
-    const term = new Terminal({
+    const term = EXTERNAL ? headless() : new Terminal({
       // A plain, readable terminal face: no pixel font here.
       fontFamily: 'Menlo, Monaco, "SF Mono", Consolas, monospace',
       fontSize: 12,
@@ -233,7 +258,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       scrollback: 3000,
       theme: { background: "#16141f", foreground: "#e8e3f5", cursor: "#e8845c", selectionBackground: "#4a4366" },
     });
-    const fit = new FitAddon();
+    const fit = EXTERNAL ? ({ fit() {} } as unknown as FitAddon) : new FitAddon();
     term.loadAddon(fit);
     const pane = el("div", "term-pane");
     body.append(pane);
@@ -412,6 +437,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     if (!project || tab.project.id !== project.id) return;
     showPanel(true);
     show(tab);
+    if (EXTERNAL) void invoke("term_show", { id: tab.id });
   };
   const post = IN_APP ? startPost((term, focus) => void goTo(term, focus), (p, s) => toNotes(p, s)) : null;
   post?.onCards((cards) => {
@@ -437,6 +463,15 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       setState(tab, "ended");
       post?.gone(tab.id);
     });
+    // VS Code: a terminal the town did not open (a claude started by hand in
+    // any terminal, or the "New Claude session" command) reports in. It joins
+    // the village on show, and its villager follows it.
+    if (EXTERNAL) {
+      void listen<{ id: number; title: string; session: string | null }>("term-adopt", ({ payload }) => {
+        if (!project || tabs.some((t) => t.id === payload.id)) return;
+        void open(project, payload.session, payload.title || "Terminal", { id: payload.id, resumed: false });
+      });
+    }
     void listen<ClaudeEvent>("claude-event", ({ payload }) => {
       onEvent(payload);
       const tab = payload.outside ? undefined : tabs.find((t) => t.id === payload.term);

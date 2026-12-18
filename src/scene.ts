@@ -5,6 +5,7 @@
 import { findPath } from "./pathfind.ts";
 import { appMemory } from "./memory.ts";
 import { Ambience, skyAt, skySymbol, type Sky, type View } from "./ambience.ts";
+import { HOST, log } from "./host.ts";
 import { onSettings, openSettings } from "./settings.ts";
 import { buildSprites, characterFor, drawPart, drawSprite, loadOverrides, portraitFor, sprite, VILLAGER_GESTURES as GESTURE, VILLAGER_ROWS as ROW, WINDOWS, type Mood as Face } from "./sprites.ts";
 import { pixelPicture } from "./panel.ts";
@@ -336,6 +337,7 @@ export class Scene {
   setVillage(villagers: Villager[], seed = 0) {
     const owners = villagers.filter((v) => v.plan);
     this.world = buildWorld(owners.map((v) => v.plan!), seed);
+    log(`village drawn: ${villagers.length} villagers, ${owners.length} establishments`);
     this.statics = [];
     this.lights = [];
     this.lamps = [];
@@ -1110,6 +1112,8 @@ export class Scene {
 
   /** Show the memory readout and keep it fresh, or hide it and stop asking. */
   private watchMemory(show: boolean) {
+    // VS Code has no figure for the town alone (its webview shares processes).
+    if (HOST === "vscode") show = false;
     this.memory.hidden = !show;
     window.clearInterval(this.memoryTimer);
     this.memoryTimer = 0;

@@ -13,9 +13,8 @@
 // Also here: which events make a card, quiet hours, the menu bar count, the
 // hotkey, the card history and the end-of-day summary card.
 
-import { invoke } from "@tauri-apps/api/core";
-import { emitTo, listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { invoke } from "./host.ts";
+import { emitTo, listen, onFocusChanged } from "./host.ts";
 import { dayName, markSummaryShown, openDaily, summaryDue, summaryText, track } from "./daily.ts";
 import { record } from "./history.ts";
 import { deleteNote, dueAt, formatRemind, reminders } from "./notes.ts";
@@ -544,7 +543,7 @@ export function startPost(goTo: (term: number, focus: boolean) => void, openNote
     drop((c) => c === card, "Timed out: left to the terminal");
     publish();
   });
-  void getCurrentWindow().onFocusChanged(({ payload }) => {
+  onFocusChanged((payload) => {
     focused = payload;
     // Back in the town: what was only news is on show here now.
     if (focused) drop((c) => !asks(c) && !lasting(c), "Seen in the town");

@@ -4,8 +4,9 @@
 // town runs (and does nothing while it does not). The same button removes
 // them again. See outside_install in lib.rs.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./host.ts";
 import { ask, message } from "@tauri-apps/plugin-dialog";
+import { HOST } from "./host.ts";
 import { IN_APP } from "./sessions.ts";
 import { addSettingsAction, settings } from "./settings.ts";
 
@@ -50,7 +51,8 @@ async function toggle() {
 }
 
 void refresh();
-addSettingsAction(
+// In VS Code every terminal reports to the town instead (see the extension's settings).
+if (HOST !== "vscode") addSettingsAction(
   "notifier",
   () => (installed ? "Cards for sessions outside the town: on" : "Cards for sessions outside the town"),
   () => (installed ? "Remove" : "Install"),

@@ -2,10 +2,11 @@
 // in ("Enter the town", on the repo used last, or "Choose a repo" for the
 // full list), and a check that this machine has what the app needs.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./host.ts";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check as checkUpdate } from "@tauri-apps/plugin-updater";
 import { version } from "../package.json";
+import { HOST } from "./host.ts";
 import { IN_APP } from "./sessions.ts";
 import { buildSprites, characterFor, drawSprite, sprite } from "./sprites.ts";
 import { hash } from "./util.ts";
@@ -350,7 +351,8 @@ export function startTitle(openList: () => void, enter: () => void): { show: () 
   // there is none, or when the check cannot be made (offline, no release yet).
   let looked = false;
   const lookForUpdate = async () => {
-    if (!IN_APP || looked || import.meta.env.DEV) return;
+    // VS Code updates the extension itself.
+    if (HOST !== "tauri" || looked || import.meta.env.DEV) return;
     looked = true;
     try {
       const found = await checkUpdate();
@@ -398,6 +400,8 @@ export function startTitle(openList: () => void, enter: () => void): { show: () 
     openList();
   });
   again.addEventListener("click", () => void check());
-  show();
+  // In VS Code there is no title screen: the town opens on the folder's village.
+  if (HOST === "vscode") hide();
+  else show();
   return { show, hide };
 }

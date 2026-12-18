@@ -1,3 +1,4 @@
+import { HOST } from "./host";
 import { startMenu } from "./menu";
 import "./outside";
 import { Scene } from "./scene";
@@ -100,8 +101,10 @@ resizable("right", 300);
 // The right panel holds the terminals; what runs in them drives the villagers.
 // It starts folded away, opens when a session is opened in a terminal, and
 // folds again when the last one is closed.
+// In VS Code the terminals are VS Code's own, so there is no right panel.
+document.body.classList.toggle("host-vscode", HOST === "vscode");
 const terminals = startTerminals($("panel-right"), scene, (open) => showRight(open));
-const showRight = foldable("right", false, () => requestAnimationFrame(terminals.refit));
+const showRight = HOST === "vscode" ? () => {} : foldable("right", false, () => requestAnimationFrame(terminals.refit));
 scene.onTerminal = (index) => terminals.openSession(index);
 foldable("left", true);
 // The title screen comes first. From it, pick a project, and its stored
@@ -119,3 +122,6 @@ terminals.onWantNotes = (project, session) => {
   title.hide();
   void menu.openNotes(project, session);
 };
+// VS Code: straight into the village of the open folder (see the extension's
+// `town_project`); the project list when the folder has no sessions yet.
+if (HOST === "vscode") void menu.openHere();

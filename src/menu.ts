@@ -5,6 +5,7 @@
 // the title.
 
 import { openDaily } from "./daily.ts";
+import { HOST, invoke, listen, log } from "./host.ts";
 import { openHistory, openWindow } from "./history.ts";
 import { notesSide } from "./notes.ts";
 import { pixelPicture, refreshRepoBadges, repoPicture, showSessions } from "./panel.ts";
@@ -41,6 +42,7 @@ export function startMenu(
   enter: () => Promise<void>;
   openProject: (project: Project) => Promise<void>;
   openNotes: (project: string, session: string) => Promise<void>;
+  openHere: () => Promise<void>;
 } {
   const onVillage = terminals.setVillage;
   const menu = el("div", "menu");
@@ -55,7 +57,8 @@ export function startMenu(
     menu.hidden = true;
     toTitle();
   });
-  heading.append(home);
+  // VS Code has no title screen to go back to.
+  if (HOST !== "vscode") heading.append(home);
   // The card history and today's summary, from the project list too.
   const extras = el("div", "menu-extras");
   const recentButton = el("button", "menu-back", "Recent cards");
@@ -122,7 +125,7 @@ export function startMenu(
   const dayBar = el("button", "", "Today");
   dayBar.title = "What each session did today: finished, files, working and waiting time";
   dayBar.addEventListener("click", () => openDaily());
-  bar.append(back, title, liveBar, lastTime, recentBar, dayBar);
+  bar.append(...(HOST === "vscode" ? [] : [back]), title, liveBar, lastTime, recentBar, dayBar);
   showLive();
   bar.hidden = true;
   sceneHost.append(bar);
@@ -321,6 +324,28 @@ export function startMenu(
       if (project && onShow?.id === project.id && index >= 0) return openProfile(shownVillagers, index, "notes", project);
       const { body } = openWindow("Notes", "notes-window");
       body.append(notesSide(session));
+    },
+    /**
+     * VS Code: the village of the folder open in the window. Until that folder
+     * has a Claude Code session there is none: the list says so, and the
+     * village opens by itself once the first session is there.
+     */
+    openHere: async () => {
+      const here = await invoke<string | null>("town_project").catch(() => null);
+      const project = here ? (await listProjects().catch(() => [] as Project[])).find((p) => p.id === here) : undefined;
+      log(project ? `opening the village of ${project.id}` : "this folder has no sessions yet");
+      if (project) return void (await open(project));
+      menu.hidden = false;
+      await load();
+      note.textContent =
+        "This folder has no Claude Code sessions yet. Start one with \"Tiny Claude Town: New Claude Session\" (or run claude in a terminal), and its village opens here. Or pick another repo below.";
+      const stop = await listen<string>("project-ready", ({ payload }) => {
+        stop();
+        void listProjects().then((all) => {
+          const p = all.find((x) => x.id === payload);
+          if (p && !onShow) void open(p);
+        });
+      });
     },
     /** Put a project's village on show, from wherever the town is (for a notifier card). */
     openProject: async (project: Project) => {

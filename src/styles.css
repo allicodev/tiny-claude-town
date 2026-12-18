@@ -3039,3 +3039,10 @@ body.right-hidden .scene-stats {
   padding-top: 6px;
   border-top: 2px dotted #d9c49a;
 }
+
+/* ---------- In VS Code: the terminals are VS Code's own, so no right panel ---------- */
+body.host-vscode #panel-right,
+body.host-vscode #grip-right,
+body.host-vscode #panel-right-show {
+  display: none;
+}

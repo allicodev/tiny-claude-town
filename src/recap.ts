@@ -3,7 +3,7 @@
 // left unfinished), and a suggested next step drawn from it. The backend
 // works it out from the transcript and the folder (see project_recap in lib.rs).
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./host.ts";
 import { formatAgo, IN_APP, projectName, type Project } from "./sessions.ts";
 
 export type Recap = {

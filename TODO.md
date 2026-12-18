@@ -162,6 +162,8 @@ below. Checked: the data, notes and recap code against real projects, the
 hook socket with `nc` (a held permission answered from the town), the
 `claude` wrapper, and the page in VS Code mode in a browser. Not yet tried
 inside VS Code itself: the Town tab, its terminals and its notifications.
+The town's own terminal panel (node-pty) was added after: checked in Node
+and in the page with a real shell (typing, resizing, replay, closing).
 Still to do: a publisher account on the Marketplace and Open VSX.
 
 20. **Tiny Claude Town as a VS Code extension.** A second shell around the

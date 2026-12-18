@@ -1,5 +1,12 @@
 src/**
-node_modules/**
 tsconfig.json
 *.vsix
 media/sprites/README.md
+node_modules/**
+!node_modules/node-pty/package.json
+!node_modules/node-pty/LICENSE
+!node_modules/node-pty/lib/**
+node_modules/node-pty/lib/**/*.test.js
+node_modules/node-pty/lib/**/*.map
+!node_modules/node-pty/prebuilds/darwin-*/**
+!node_modules/node-addon-api/package.json

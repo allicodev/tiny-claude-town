@@ -32,6 +32,8 @@ type Tab = {
   pane: HTMLElement;
   button: HTMLElement;
   doneTimer: number;
+  /** A terminal of VS Code's (see vsTerms), not drawn here. */
+  external: boolean;
   /** Output already written, as the backend counts it (see pty_replay). */
   after: number;
   /** While a reattached terminal is being redrawn: output that arrived meanwhile. */
@@ -67,11 +69,14 @@ function decode(b64: string): Uint8Array {
 }
 
 /**
- * In VS Code the terminals are VS Code's own: the extension opens them, and
- * this side only keeps track of what each one is doing. A tab there holds a
+ * In VS Code the town's terminals are its own, in the right-hand panel, as in
+ * the Mac app, where the extension can run them (it says so: "term_mode").
+ * Where it cannot, and for a `claude` started by hand in one of VS Code's
+ * terminals, a tab stands for a terminal of VS Code's: the extension opens
+ * it, and this side only keeps track of what it is doing. Such a tab holds a
  * stand-in for the terminal widget, which shows and sends nothing.
  */
-const EXTERNAL = HOST === "vscode";
+let vsTerms = false;
 const nothing = { dispose() {} };
 const headless = () =>
   ({
@@ -103,6 +108,16 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
   // takes up the terminals still running in the backend again, below. The
   // cards it had are gone, so any hook still waiting on one is let go.
   if (IN_APP) void invoke("hook_release_all");
+  // In VS Code: whether terminals open here or as VS Code's own (see vsTerms).
+  const mode =
+    HOST === "vscode"
+      ? invoke<string>("term_mode")
+          .catch(() => "vscode")
+          .then((m) => {
+            vsTerms = m !== "own";
+            document.body.classList.toggle("vs-terms", vsTerms);
+          })
+      : Promise.resolve();
   const tabs: Tab[] = [];
   let onChange: () => void = () => {};
   /** Put another project's village on show (from the menu), for a notifier card. */
@@ -242,14 +257,15 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
    * Open a terminal: a new one (`claude` resuming `session`, or a plain shell),
    * or with `attach`, one still running in the backend from before a reload.
    */
-  const open = async (forProject: Project, session: string | null, title: string, attach?: { id: number; resumed: boolean }) => {
+  const open = async (forProject: Project, session: string | null, title: string, attach?: { id: number; resumed: boolean; external?: boolean }) => {
     const already = tabs.find((t) => session && t.session === session && t.project.id === forProject.id && t.state !== "ended");
     if (already && !attach) {
-      if (EXTERNAL) void invoke("term_show", { id: already.id });
+      if (already.external) void invoke("term_show", { id: already.id });
       return show(already);
     }
 
-    const term = EXTERNAL ? headless() : new Terminal({
+    const external = vsTerms || !!attach?.external;
+    const term = external ? headless() : new Terminal({
       // A plain, readable terminal face: no pixel font here.
       fontFamily: 'Menlo, Monaco, "SF Mono", Consolas, monospace',
       fontSize: 12,
@@ -258,10 +274,18 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       scrollback: 3000,
       theme: { background: "#16141f", foreground: "#e8e3f5", cursor: "#e8845c", selectionBackground: "#4a4366" },
     });
-    const fit = EXTERNAL ? ({ fit() {} } as unknown as FitAddon) : new FitAddon();
+    const fit = external ? ({ fit() {} } as unknown as FitAddon) : new FitAddon();
     term.loadAddon(fit);
     const pane = el("div", "term-pane");
     body.append(pane);
+    if (external) {
+      // Nothing to draw here: say where it is instead.
+      const note = el("div", "term-external", `This session runs in VS Code's terminal "${title}", below.`);
+      const go = el("button", "term-external-go", "Show that terminal");
+      go.addEventListener("click", () => void invoke("term_show", { id: tab.id }));
+      note.append(go);
+      pane.append(note);
+    }
     const button = el("div", "term-tab");
     const shut = el("button", "term-close", "×");
     shut.title = "Close this terminal (its Claude is stopped; the session can be resumed later)";
@@ -280,6 +304,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       pane,
       button,
       doneTimer: 0,
+      external,
       after: 0,
       pending: attach ? [] : null,
     };
@@ -347,7 +372,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
 
   /** Take up the terminals still running in the backend (after a reload). */
   const reattach = async () => {
-    const running = await invoke<{ id: number; project: string; session: string | null; resumed: boolean; title: string }[]>("pty_list").catch(() => []);
+    const running = await invoke<{ id: number; project: string; session: string | null; resumed: boolean; title: string; external?: boolean }[]>("pty_list").catch(() => []);
     if (!running.length) return;
     const projects = await listProjects().catch(() => [] as Project[]);
     for (const t of running) {
@@ -357,7 +382,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
         void invoke("pty_kill", { id: t.id });
         continue;
       }
-      await open(p, t.session, t.title || "Shell", { id: t.id, resumed: t.resumed });
+      await open(p, t.session, t.title || "Shell", { id: t.id, resumed: t.resumed, external: t.external });
     }
     // The village on show (if any) takes its terminals back into view.
     if (project) {
@@ -437,7 +462,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     if (!project || tab.project.id !== project.id) return;
     showPanel(true);
     show(tab);
-    if (EXTERNAL) void invoke("term_show", { id: tab.id });
+    if (tab.external) void invoke("term_show", { id: tab.id });
   };
   const post = IN_APP ? startPost((term, focus) => void goTo(term, focus), (p, s) => toNotes(p, s)) : null;
   post?.onCards((cards) => {
@@ -455,7 +480,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       tab.term.write(decode(payload.data));
     });
     // Only once output is being heard, so nothing falls between the replay and the events.
-    void hearing.then(reattach);
+    void hearing.then(() => mode).then(reattach);
     void listen<{ id: number; code: number | null }>("pty-exit", ({ payload }) => {
       const tab = tabs.find((t) => t.id === payload.id);
       if (!tab) return;
@@ -466,10 +491,10 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     // VS Code: a terminal the town did not open (a claude started by hand in
     // any terminal, or the "New Claude session" command) reports in. It joins
     // the village on show, and its villager follows it.
-    if (EXTERNAL) {
+    if (HOST === "vscode") {
       void listen<{ id: number; title: string; session: string | null }>("term-adopt", ({ payload }) => {
         if (!project || tabs.some((t) => t.id === payload.id)) return;
-        void open(project, payload.session, payload.title || "Terminal", { id: payload.id, resumed: false });
+        void open(project, payload.session, payload.title || "Terminal", { id: payload.id, resumed: false, external: true });
       });
     }
     void listen<ClaudeEvent>("claude-event", ({ payload }) => {

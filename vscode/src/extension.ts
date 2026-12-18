@@ -11,6 +11,7 @@ import { Cards } from "./cards";
 import { listProjects, listSessions, projectFor, projectRecap, sessionName, sessionStats, villageSeed } from "./data";
 import { startHooks } from "./hooks";
 import { addNote, deleteNote, noteCounts, notesOf, reminders } from "./notes";
+import { loadPty, Ptys } from "./ptys";
 import { Terminals } from "./terminals";
 
 const VIEW = "tinyClaudeTown.town";
@@ -53,11 +54,19 @@ export function activate(context: vscode.ExtensionContext) {
 
   // eslint-disable-next-line prefer-const
   let hub: ReturnType<typeof startHooks>;
-  const terms = new Terminals(storage, () => hub, emit, here);
+  // Terminals have one numbering, whichever kind they are.
+  let lastId = 0;
+  const nextId = () => ++lastId;
+  const terms = new Terminals(storage, nextId, () => hub, emit, here);
+  // The town's own terminals, in its right-hand panel; VS Code's terminals
+  // where node-pty cannot be loaded (it ships ready-built for macOS).
+  const loaded = loadPty(context.extensionPath);
+  const ptys = "pty" in loaded ? new Ptys(loaded.pty, nextId, () => hub, emit) : null;
+  if (!ptys) out.appendLine(`The town's own terminals are not available here (${(loaded as { error: string }).error}); VS Code's terminals are used.`);
   hub = startHooks(
     emit,
     (term, session) => terms.adopt(term, session),
-    (term, session, ended) => terms.noteSession(term, session, ended),
+    (term, session, ended) => (ptys?.noteSession(term, session, ended), terms.noteSession(term, session, ended)),
   );
   const cards = new Cards((action) => emit("notifier-action", action));
 
@@ -74,7 +83,10 @@ export function activate(context: vscode.ExtensionContext) {
     // Each terminal gets its own number from the wrapper; never one inherited
     // from wherever VS Code itself was started.
     env.replace("TINY_CLAUDE_TOWN_TERM", "");
-    env.prepend("PATH", terms.bin + path.delimiter);
+    // Also once more after the shell's startup files have run (through VS
+    // Code's shell integration): a .zshrc that puts its own claude folder in
+    // front of PATH would otherwise hide the wrapper.
+    env.prepend("PATH", terms.bin + path.delimiter, { applyAtProcessCreation: true, applyAtShellIntegration: true });
   };
   applyEnv();
 
@@ -105,11 +117,19 @@ export function activate(context: vscode.ExtensionContext) {
     notes_delete: (a) => deleteNote(a.session, a.id),
     notes_counts: () => noteCounts(),
     notes_reminders: () => reminders(),
-    pty_spawn: (a) => terms.spawn(a.project, a.session ?? null, a.title ?? null),
-    pty_submit: (a) => terms.submit(a.id, a.text),
-    pty_kill: (a) => terms.kill(a.id),
-    pty_list: () => terms.list(),
-    pty_replay: () => ({ data: "", end: 0 }),
+    // Whether terminals open in the town ("own") or as VS Code's ("vscode").
+    term_mode: () => (ptys ? "own" : "vscode"),
+    pty_spawn: (a) =>
+      ptys
+        ? ptys.spawn(a.project, a.session ?? null, a.title ?? null, a.cols ?? 100, a.rows ?? 30)
+        : terms.spawn(a.project, a.session ?? null, a.title ?? null),
+    pty_submit: (a) => (ptys?.has(a.id) ? ptys.submit(a.id, a.text) : terms.submit(a.id, a.text)),
+    pty_kill: (a) => (ptys?.has(a.id) ? ptys.kill(a.id) : terms.kill(a.id)),
+    pty_list: () => [...(ptys?.list() ?? []), ...terms.list()].sort((a, b) => a.id - b.id),
+    pty_replay: (a) => (ptys?.has(a.id) ? ptys.replay(a.id) : { data: "", end: 0 }),
+    pty_write: (a) => ptys?.write(a.id, a.data),
+    pty_resize: (a) => ptys?.resize(a.id, a.cols, a.rows),
+    pty_kill_all: () => ptys?.killAll(),
     term_show: (a) => terms.show(a.id),
     hook_reply: (a) => hub.reply(a.id, a.answer),
     hook_release_all: () => hub.releaseAll(),
@@ -123,11 +143,7 @@ export function activate(context: vscode.ExtensionContext) {
     focus_town: () => reveal(),
     outside_status: () => false,
     check_ready: () => [],
-    // Typing goes straight into VS Code's terminals, and the Mac app's window,
-    // menu bar icon, hotkey and memory figure have no place here.
-    pty_write: none,
-    pty_resize: none,
-    pty_kill_all: none,
+    // The Mac app's window, menu bar icon, hotkey and memory figure have no place here.
     app_memory: none,
     focus_mode: none,
     notifier_show: none,
@@ -218,7 +234,8 @@ export function activate(context: vscode.ExtensionContext) {
     }),
     vscode.workspace.onDidChangeWorkspaceFolders(() => (hereAt = 0)),
     terms,
-    { dispose: () => (watching && clearInterval(watching), hub.dispose()) },
+    // The town's terminals end with VS Code, as they do when the Mac app quits.
+    { dispose: () => (watching && clearInterval(watching), ptys?.killAll(), hub.dispose()) },
   );
 }
 

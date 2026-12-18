@@ -42,12 +42,13 @@ exec claude "$@"
 
 export class Terminals implements vscode.Disposable {
   private entries = new Map<number, Entry>();
-  private next = 1;
   private subs: vscode.Disposable[] = [];
   readonly bin: string;
 
   constructor(
     storage: string,
+    /** Numbers for terminals, shared with the town's own (ptys.ts). */
+    private nextId: () => number,
     private hub: () => { sock: string; settings: string },
     private emit: (event: string, payload: unknown) => void,
     /** The project of the open folder, which terminals the town did not open belong to. */
@@ -99,7 +100,7 @@ export class Terminals implements vscode.Disposable {
     if (session && (!sessionName(session) || !fs.existsSync(path.join(projectsDir(), project, `${session}.jsonl`)))) {
       throw new Error("not a session of this project");
     }
-    const id = this.next++;
+    const id = this.nextId();
     const name = title || "Shell";
     // The session id is letters, digits and dashes only (checked above), so it is safe to type.
     const command = session ? `command claude --settings "$TINY_CLAUDE_TOWN_SETTINGS" --resume ${session}` : null;
@@ -109,10 +110,10 @@ export class Terminals implements vscode.Disposable {
 
   /** A new Claude session in a folder (the "New Claude Session" command); the village takes it in. */
   startNew(cwd: string): number {
-    const id = this.next++;
+    const id = this.nextId();
     const terminal = this.open(id, cwd, "Claude", `command claude --settings "$TINY_CLAUDE_TOWN_SETTINGS"`);
     this.entries.set(id, { terminal, project: this.here() ?? "", session: null, resumed: false, title: "Claude" });
-    this.emit("term-adopt", { id, title: "Claude", session: null });
+    this.emit("term-adopt", { id, title: "Claude", session: null, external: true });
     return id;
   }
 
@@ -127,7 +128,7 @@ export class Terminals implements vscode.Disposable {
     for (const terminal of vscode.window.terminals) {
       if ((await terminal.processId) !== pid) continue;
       this.entries.set(term, { terminal, project: this.here() ?? "", session, resumed: false, title: terminal.name });
-      this.emit("term-adopt", { id: term, title: terminal.name, session });
+      this.emit("term-adopt", { id: term, title: terminal.name, session, external: true });
       return;
     }
   }
@@ -138,6 +139,10 @@ export class Terminals implements vscode.Disposable {
     if (!e) return;
     if (ended && !e.resumed) e.session = null;
     else if (session) e.session = session;
+  }
+
+  has(id: number) {
+    return this.entries.has(id);
   }
 
   show(id: number) {
@@ -160,7 +165,7 @@ export class Terminals implements vscode.Disposable {
 
   /** The terminals still open, for a page that has (re)loaded. */
   list() {
-    return [...this.entries].map(([id, e]) => ({ id, project: e.project, session: e.session, resumed: e.resumed, title: e.title }));
+    return [...this.entries].map(([id, e]) => ({ id, project: e.project, session: e.session, resumed: e.resumed, title: e.title, external: true }));
   }
 
   dispose() {

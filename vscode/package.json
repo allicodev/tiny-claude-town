@@ -6,29 +6,64 @@
   "publisher": "allicodev",
   "license": "MIT",
   "icon": "icon.png",
-  "repository": { "type": "git", "url": "https://github.com/allicodev/tiny-claude-town.git" },
-  "engines": { "vscode": "^1.93.0" },
-  "categories": ["Other", "Visualization"],
-  "keywords": ["claude", "claude code", "pixel art", "agents"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/allicodev/tiny-claude-town.git"
+  },
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "claude",
+    "claude code",
+    "pixel art",
+    "agents"
+  ],
   "main": "./out/extension.js",
-  "activationEvents": ["onStartupFinished"],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
   "contributes": {
     "viewsContainers": {
       "panel": [
-        { "id": "tinyClaudeTown", "title": "Town", "icon": "media-icon.svg" }
+        {
+          "id": "tinyClaudeTown",
+          "title": "Town",
+          "icon": "media-icon.svg"
+        }
       ]
     },
     "views": {
       "tinyClaudeTown": [
-        { "type": "webview", "id": "tinyClaudeTown.town", "name": "Town" }
+        {
+          "type": "webview",
+          "id": "tinyClaudeTown.town",
+          "name": "Town"
+        }
       ]
     },
     "commands": [
-      { "command": "tinyClaudeTown.show", "title": "Show the Town", "category": "Tiny Claude Town" },
-      { "command": "tinyClaudeTown.newSession", "title": "New Claude Session", "category": "Tiny Claude Town" }
+      {
+        "command": "tinyClaudeTown.show",
+        "title": "Show the Town",
+        "category": "Tiny Claude Town"
+      },
+      {
+        "command": "tinyClaudeTown.newSession",
+        "title": "New Claude Session",
+        "category": "Tiny Claude Town"
+      }
     ],
     "keybindings": [
-      { "command": "tinyClaudeTown.show", "key": "ctrl+alt+t", "mac": "cmd+alt+t" }
+      {
+        "command": "tinyClaudeTown.show",
+        "key": "ctrl+shift+alt+t",
+        "mac": "ctrl+cmd+t"
+      }
     ],
     "configuration": {
       "title": "Tiny Claude Town",
@@ -42,9 +77,9 @@
     }
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --outfile=out/extension.js",
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --external:node-pty --outfile=out/extension.js",
     "check": "tsc --noEmit",
-    "package": "vsce package --no-dependencies"
+    "package": "vsce package"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
@@ -52,5 +87,8 @@
     "@vscode/vsce": "^3.0.0",
     "esbuild": "^0.25.0",
     "typescript": "~5.6.0"
+  },
+  "dependencies": {
+    "node-pty": "1.1.0"
   }
 }

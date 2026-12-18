@@ -3040,9 +3040,21 @@ body.right-hidden .scene-stats {
   border-top: 2px dotted #d9c49a;
 }
 
-/* ---------- In VS Code: the terminals are VS Code's own, so no right panel ---------- */
-body.host-vscode #panel-right,
-body.host-vscode #grip-right,
-body.host-vscode #panel-right-show {
+/* ---------- In VS Code where the terminals are VS Code's own: no right panel ---------- */
+body.vs-terms #panel-right,
+body.vs-terms #grip-right,
+body.vs-terms #panel-right-show {
   display: none;
+}
+
+/* A tab for a session in one of VS Code's terminals: where it is, instead of a terminal. */
+.term-external {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  color: #e8e3f5;
+  font: 12px Menlo, Monaco, monospace;
+  line-height: 1.5;
 }

@@ -104,7 +104,11 @@ resizable("right", 300);
 // In VS Code the terminals are VS Code's own, so there is no right panel.
 document.body.classList.toggle("host-vscode", HOST === "vscode");
 const terminals = startTerminals($("panel-right"), scene, (open) => showRight(open));
-const showRight = HOST === "vscode" ? () => {} : foldable("right", false, () => requestAnimationFrame(terminals.refit));
+const foldRight = foldable("right", false, () => requestAnimationFrame(terminals.refit));
+// In VS Code without the town's own terminals there is no right panel to show.
+const showRight = (open: boolean) => {
+  if (!document.body.classList.contains("vs-terms")) foldRight(open);
+};
 scene.onTerminal = (index) => terminals.openSession(index);
 foldable("left", true);
 // The title screen comes first. From it, pick a project, and its stored

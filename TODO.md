@@ -5,8 +5,8 @@ Suggested next three: **1**, **5** and **14**.
 
 ## Bugs
 
-Reported on 2026-12-14, to fix later. The "lead" lines are unconfirmed
-guesses at the cause, not findings.
+Reported on 2026-12-14 (B1 to B3) and 2026-12-15 (B4, B5), to fix later.
+The "lead" lines are unconfirmed guesses at the cause, not findings.
 
 - **B1. Shift+Enter does not make a new line in the terminal.** It submits
   like a plain Enter instead.
@@ -20,6 +20,15 @@ guesses at the cause, not findings.
   should show when Tiny Claude Town is already in front.
   Lead: "done" and "waiting" cards check focus, but permission and question
   cards are shown regardless.
+- **B4. An answered notifier card does not open the right repo.** After a
+  card is answered, the town should come forward showing the project that
+  card's session belongs to, not whichever project was open before.
+- **B5. Cmd+Backspace erases one letter, not the line, in the terminal.**
+  It acts like a plain Backspace. It should clear the whole line being
+  typed, as it does in other Mac terminals. Option+Backspace already works,
+  erasing one word at a time.
+  Lead: like B1, the terminal may need its own key handler that sends the
+  "erase line" character for this key.
 
 ## Your idea
 

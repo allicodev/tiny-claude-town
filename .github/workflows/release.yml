@@ -25,7 +25,12 @@ jobs:
           cache: npm
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: aarch64-apple-darwin
+      # Keep the compiled Rust dependencies between releases, so a release
+      # only rebuilds what changed.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
       - run: npm ci
       - uses: tauri-apps/tauri-action@v0
         env:
@@ -37,4 +42,6 @@ jobs:
           releaseName: Tiny Claude Town ${{ github.ref_name }}
           releaseDraft: false
           includeUpdaterJson: true
-          args: --target universal-apple-darwin
+          # Apple Silicon only: the one Mac that uses the app. For Intel Macs
+          # too, add x86_64-apple-darwin above and build universal-apple-darwin.
+          args: --target aarch64-apple-darwin

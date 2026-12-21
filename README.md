@@ -145,6 +145,17 @@ Install the `.vsix` with **Extensions: Install from VSIX…** or
 widely, publish it to the VS Code Marketplace (`npx vsce publish`) and Open
 VSX (`npx ovsx publish`) under a publisher account.
 
+**Updates:** every push to `main` builds the extension
+(`.github/workflows/vscode.yml`) and puts it on the repo's `vscode-latest`
+release as version `0.1.<run number>`. Installed copies check that release a
+little after VS Code starts and offer the update (Update, Later, Skip this
+version); nothing is installed until you choose Update, then a reload puts it
+to use. **Tiny Claude Town: Check for Updates** checks on demand, and the
+setting `tinyClaudeTown.checkForUpdates` turns the start-up check off. Put
+`[skip release]` in a commit message to push to `main` without a new version.
+The release is a pre-release, so the Mac app's own updates (from the latest
+release) are not affected.
+
 ## How it works
 
 - `src-tauri/src/lib.rs` starts each `claude` in its own pseudo-terminal and

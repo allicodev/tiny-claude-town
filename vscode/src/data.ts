@@ -271,6 +271,22 @@ export function sessionStats(project: string, session: string): SessionStats {
   return stats;
 }
 
+// ---------- The model ----------
+
+/** The model a session's replies came from most recently (see last_model in lib.rs). Read-only. */
+export function sessionModel(project: string, session: string): string | null {
+  if (!plainName(project) || !sessionName(session)) throw new Error("not a session");
+  const text = readPart(path.join(projectsDir(), project, `${session}.jsonl`), 512 * 1024, true);
+  let end = text.length;
+  for (;;) {
+    const at = text.lastIndexOf('"model":"', end - 1);
+    if (at < 0) return null;
+    const model = stringField(text.slice(at), "model", false);
+    if (model && !model.startsWith("<")) return model;
+    end = at;
+  }
+}
+
 // ---------- The village seed ----------
 
 /**

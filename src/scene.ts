@@ -266,6 +266,12 @@ export class Scene {
   /** How much memory the app is using, shown beside the frame rate. */
   private memory = Object.assign(document.createElement("span"), { className: "scene-fps", textContent: "– MB", title: "Memory the app is using" });
   private memoryTimer = 0;
+  /** Whether the memory readout is wanted (settings); it is only read while the village runs. */
+  private memoryWanted = false;
+  /** While the village is hidden it is not updated or drawn at all (see setPaused). */
+  private paused = false;
+  private looping = false;
+  private loop: (now: number) => void = () => {};
   private frames = 0;
   private fpsSince = 0;
   private view = { w: 1, h: 1, dpr: 1 };
@@ -432,6 +438,10 @@ export class Scene {
     // requestAnimationFrame stops on its own while the window is hidden, so
     // the village costs nothing in the background.
     const loop = (now: number) => {
+      if (this.paused) {
+        this.looping = false;
+        return;
+      }
       // A little slack: on a 60 Hz screen every second tick is a hair under
       // 33.3 ms away, and without it those ticks would be skipped.
       if (now - this.lastFrame >= FRAME_MS - 4) {
@@ -448,7 +458,26 @@ export class Scene {
       }
       requestAnimationFrame(loop);
     };
+    this.loop = loop;
+    this.looping = true;
     requestAnimationFrame(loop);
+  }
+
+  /**
+   * Stop the village entirely while it is hidden: no frames, no walking, no
+   * memory readout. Sessions still report in (setSession and the rest only
+   * change what each villager will do), so the village is up to date again
+   * from its first frame back.
+   */
+  setPaused(paused: boolean) {
+    if (paused === this.paused) return;
+    this.paused = paused;
+    const wanted = this.memoryWanted;
+    this.watchMemory(wanted);
+    if (paused || this.looping) return;
+    // update() takes at most a tenth of a second per frame, so the time away does not make anyone jump.
+    this.looping = true;
+    requestAnimationFrame(this.loop);
   }
 
   // ---------- setup ----------
@@ -1114,6 +1143,9 @@ export class Scene {
   private watchMemory(show: boolean) {
     // VS Code has no figure for the town alone (its webview shares processes).
     if (HOST === "vscode") show = false;
+    this.memoryWanted = show;
+    // Not asked for while the village is paused; setPaused(false) starts it again.
+    if (this.paused) show = false;
     this.memory.hidden = !show;
     window.clearInterval(this.memoryTimer);
     this.memoryTimer = 0;

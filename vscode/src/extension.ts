@@ -8,17 +8,20 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import * as vscode from "vscode";
 import { Cards } from "./cards";
-import { listProjects, listSessions, projectFor, projectRecap, sessionName, sessionStats, villageSeed } from "./data";
+import { listProjects, listSessions, projectFor, projectRecap, sessionModel, sessionName, sessionStats, villageSeed } from "./data";
 import { startHooks } from "./hooks";
 import { addNote, deleteNote, noteCounts, notesOf, reminders } from "./notes";
 import { loadPty, Ptys } from "./ptys";
 import { Terminals } from "./terminals";
+import { startUpdates } from "./update";
 
 const VIEW = "tinyClaudeTown.town";
 
 export function activate(context: vscode.ExtensionContext) {
   const out = vscode.window.createOutputChannel("Tiny Claude Town");
   context.subscriptions.push(out);
+  // New versions from the repo's vscode-latest release (see update.ts).
+  startUpdates(context, out);
   const storage = context.globalStorageUri.fsPath;
   fs.mkdirSync(storage, { recursive: true });
   let view: vscode.WebviewView | null = null;
@@ -108,6 +111,13 @@ export function activate(context: vscode.ExtensionContext) {
     list_sessions: (a) => listSessions(a.project),
     village_seed: (a) => villageSeed(a.project, !!a.create),
     session_stats: (a) => sessionStats(a.project, a.session),
+    session_model: (a) => sessionModel(a.project, a.session),
+    // A web link clicked in one of the town's terminals: the default browser opens it.
+    open_link: (a) => {
+      const url = String(a.url ?? "");
+      if (!/^https?:\/\/[^\s]+$/i.test(url) || url.length >= 4096) throw new Error("only web links open");
+      return vscode.env.openExternal(vscode.Uri.parse(url, true));
+    },
     project_recap: (a) => projectRecap(a.project),
     notes_list: (a) => {
       if (!sessionName(a.session)) throw new Error("not a session");

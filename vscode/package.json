@@ -56,6 +56,11 @@
         "command": "tinyClaudeTown.newSession",
         "title": "New Claude Session",
         "category": "Tiny Claude Town"
+      },
+      {
+        "command": "tinyClaudeTown.checkForUpdates",
+        "title": "Check for Updates",
+        "category": "Tiny Claude Town"
       }
     ],
     "keybindings": [
@@ -72,6 +77,11 @@
           "type": "boolean",
           "default": true,
           "description": "Let claude started by hand in any new terminal show in the village. Adds the town's hook socket to new terminals' environment and a small claude wrapper in front of PATH. Your Claude settings are not changed."
+        },
+        "tinyClaudeTown.checkForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "description": "Look for a new version when VS Code starts, and offer it. New versions come from this extension's GitHub releases; nothing is installed until you choose Update."
         }
       }
     }

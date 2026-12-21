@@ -5,6 +5,26 @@ is kept the same in `package.json`, `src-tauri/tauri.conf.json` and
 `src-tauri/Cargo.toml`; raise all three together, add a section here, then
 tag the release (`v1.1.0`) to publish it (see README, Run).
 
+## Unreleased
+
+- **Hide village**: a button over the terminals (and in the village's bar)
+  hides the village to leave just the repos and the terminals. The village
+  stops drawing altogether meanwhile; sessions keep reporting in, so it is up
+  to date when it comes back.
+- Each terminal tab shows the **model** its Claude session uses (for example
+  "Opus 5.5"), read from the session's transcript. A switch with /model shows
+  after the next reply.
+- **Links** in terminals open in the browser when clicked, also ones that wrap
+  onto the next line. Only web (http/https) links open.
+- **Pasting a picture** (Cmd+V) into a terminal now reaches Claude Code: it is
+  passed on as Claude Code's own image paste, and a small preview shows what
+  went in.
+- The **VS Code extension updates itself**: each push to `main` publishes a
+  new build, and installed copies offer it on start (or from **Check for
+  Updates**). Installs only when you choose Update.
+- The repo list scrolls in a short window (VS Code's bottom panel), so the
+  "Keep this village the same?" question for a new repo is no longer hidden.
+
 ## 1.1.0 (2026-12-18)
 
 ### Getting around

@@ -151,6 +151,8 @@ export function startMenu(
       menu.hidden = false;
       ask.hidden = false;
       list.hidden = true;
+      // In a short window the question could sit below the fold, leaving what looks like an empty list.
+      ask.scrollIntoView({ block: "center" });
       const answer = (yes: boolean) => () => {
         trust[project.id] = yes;
         localStorage.setItem(TRUST_KEY, JSON.stringify(trust));

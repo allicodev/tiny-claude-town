@@ -1,0 +1,61 @@
+# Build the VS Code extension on every push to main and put it on the
+# "vscode-latest" release, where installed copies look for updates (see
+# vscode/src/update.ts). Put [skip release] in a commit message to push
+# without making a new version.
+#
+# The version is the major.minor of vscode/package.json and this workflow's
+# run number, so each build is newer than the one before: 0.1.1, 0.1.2, …
+#
+# The release is a pre-release and never marked latest: the Mac app finds its
+# own updates through the latest release (releases/latest/download/latest.json).
+name: VS Code extension
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: vscode-latest
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm ci --prefix vscode
+      - name: Set the version
+        id: version
+        run: |
+          base=$(node -p "require('./vscode/package.json').version.split('.').slice(0, 2).join('.')")
+          version="$base.${{ github.run_number }}"
+          npm version "$version" --prefix vscode --no-git-tag-version --allow-same-version
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - run: npm --prefix vscode run check
+      - run: npm run package:vscode
+      - name: Publish to the vscode-latest release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          cp "vscode/tiny-claude-town-$VERSION.vsix" tiny-claude-town.vsix
+          printf '{"version":"%s","commit":"%s"}\n' "$VERSION" "$GITHUB_SHA" > vscode-latest.json
+          notes="Tiny Claude Town for VS Code $VERSION, built from $GITHUB_SHA. Installed copies offer this update by themselves. To install by hand: Extensions: Install from VSIX…"
+          if gh release view vscode-latest > /dev/null 2>&1; then
+            gh release edit vscode-latest --title "VS Code extension $VERSION" --notes "$notes" --prerelease --latest=false
+          else
+            gh release create vscode-latest --target "$GITHUB_SHA" --title "VS Code extension $VERSION" --notes "$notes" --prerelease --latest=false
+          fi
+          # The package first: vscode-latest.json must never name a version whose file is not there yet.
+          gh release upload vscode-latest tiny-claude-town.vsix --clobber
+          gh release upload vscode-latest vscode-latest.json --clobber

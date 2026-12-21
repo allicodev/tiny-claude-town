@@ -47,8 +47,11 @@ function resizable(side: "left" | "right", min: number) {
   const grip = $(`grip-${side}`);
   const key = `panel-${side}-width`;
   const set = (width: number, save: boolean) => {
-    const other = $(`panel-${side === "left" ? "right" : "left"}`).offsetWidth;
-    const most = Math.max(min, window.innerWidth - other - 320);
+    // With the village hidden the terminals take the rest, so only they need room (300 px).
+    const villageHidden = document.body.classList.contains("village-hidden");
+    if (villageHidden && side === "right") return;
+    const other = villageHidden ? 300 : $(`panel-${side === "left" ? "right" : "left"}`).offsetWidth;
+    const most = Math.max(min, window.innerWidth - other - (villageHidden ? 0 : 320));
     const w = Math.round(Math.min(most, Math.max(min, width)));
     panel.style.flexBasis = `${w}px`;
     if (!save) return;
@@ -103,11 +106,44 @@ resizable("right", 300);
 // folds again when the last one is closed.
 // In VS Code the terminals are VS Code's own, so there is no right panel.
 document.body.classList.toggle("host-vscode", HOST === "vscode");
+// Whether the village is hidden (see hideVillage below).
+let villageHidden = false;
 const terminals = startTerminals($("panel-right"), scene, (open) => showRight(open));
 const foldRight = foldable("right", false, () => requestAnimationFrame(terminals.refit));
 // In VS Code without the town's own terminals there is no right panel to show.
+// While the village is hidden the terminals always show: they are all there is besides the repos.
 const showRight = (open: boolean) => {
-  if (!document.body.classList.contains("vs-terms")) foldRight(open);
+  if (!document.body.classList.contains("vs-terms")) foldRight(open || villageHidden);
+};
+
+/**
+ * Hide the village to work with just the repos on the left and the terminals
+ * on the right. Its drawing stops altogether meanwhile (see Scene.setPaused);
+ * sessions keep reporting in, so it is up to date when it comes back. Not
+ * remembered: the app always starts with the village on show.
+ */
+const villageButtons: HTMLButtonElement[] = [];
+const hideVillage = (hide: boolean) => {
+  villageHidden = hide;
+  document.body.classList.toggle("village-hidden", hide);
+  scene.setPaused(hide);
+  if (hide) foldRight(true);
+  for (const b of villageButtons) {
+    b.textContent = hide ? "Show village" : "Hide village";
+    b.title = hide
+      ? "Bring the village back"
+      : "Hide the village and stop drawing it, to work with just the repos and the terminals. Sessions keep reporting in meanwhile.";
+    b.setAttribute("aria-pressed", String(hide));
+  }
+  requestAnimationFrame(terminals.refit);
+};
+const villageToggle = (host: Element | null, before: Element | null = null) => {
+  if (!host) return;
+  const b = document.createElement("button");
+  b.className = "village-toggle";
+  b.addEventListener("click", () => hideVillage(!villageHidden));
+  host.insertBefore(b, before);
+  villageButtons.push(b);
 };
 scene.onTerminal = (index) => terminals.openSession(index);
 foldable("left", true);
@@ -115,6 +151,10 @@ foldable("left", true);
 // sessions become the villagers.
 const menu = startMenu(scene, $("scene-wrap"), $("panel-left"), terminals, () => title.show());
 const title = startTitle(menu.show, () => void menu.enter());
+// One toggle in the terminals' head (seen either way), one in the village's own bar.
+villageToggle(document.querySelector(".term-head"), document.querySelector(".term-new"));
+villageToggle(document.querySelector(".village-bar"));
+hideVillage(false);
 // A notifier card for another project brings that project's village on show,
 // from the title screen or the project list too.
 terminals.onWantProject = async (project) => {

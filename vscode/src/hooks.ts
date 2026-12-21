@@ -60,6 +60,7 @@ function slim(wrapped: Json) {
     message: text("message"),
     prompt: text("prompt"),
     kind: text("notification_type"),
+    model: text("model"),
   } as Record<string, Json>;
 }
 

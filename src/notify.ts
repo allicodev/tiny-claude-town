@@ -41,6 +41,8 @@ export type HookEvent = {
   prompt: string | null;
   /** The notification's type, e.g. idle_prompt or permission_prompt. */
   kind?: string | null;
+  /** The model a session starts on, when SessionStart says. */
+  model?: string | null;
   /** Claude's last reply, on Stop. */
   last?: string | null;
   /** Set on a permission request whose hook waits for an answer. */

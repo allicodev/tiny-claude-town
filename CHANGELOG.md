@@ -5,7 +5,7 @@ is kept the same in `package.json`, `src-tauri/tauri.conf.json` and
 `src-tauri/Cargo.toml`; raise all three together, add a section here, then
 tag the release (`v1.1.0`) to publish it (see README, Run).
 
-## Unreleased
+## 1.2.0 (2026-12-21)
 
 - **Hide village**: a button over the terminals (and in the village's bar)
   hides the village to leave just the repos and the terminals. The village

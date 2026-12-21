@@ -8,6 +8,10 @@
 #
 # The release is a pre-release and never marked latest: the Mac app finds its
 # own updates through the latest release (releases/latest/download/latest.json).
+#
+# The same version also goes to the VS Code Marketplace when the repository
+# secret VSCE_PAT is set (an Azure DevOps token with Marketplace "Manage"
+# scope for the allicodev publisher). Without it that step is skipped.
 name: VS Code extension
 
 on:
@@ -59,3 +63,13 @@ jobs:
           # The package first: vscode-latest.json must never name a version whose file is not there yet.
           gh release upload vscode-latest tiny-claude-town.vsix --clobber
           gh release upload vscode-latest vscode-latest.json --clobber
+      - name: Publish to the VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then
+            echo "::notice::No VSCE_PAT secret: not published to the Marketplace."
+            exit 0
+          fi
+          cd vscode && npx vsce publish --packagePath "tiny-claude-town-$VERSION.vsix"

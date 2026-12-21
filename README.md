@@ -155,6 +155,8 @@ setting `tinyClaudeTown.checkForUpdates` turns the start-up check off. Put
 `[skip release]` in a commit message to push to `main` without a new version.
 The release is a pre-release, so the Mac app's own updates (from the latest
 release) are not affected.
+The same build is published to the VS Code Marketplace when the repository
+secret `VSCE_PAT` is set, so Marketplace installs update the usual way.
 
 ## How it works
 

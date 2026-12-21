@@ -1,0 +1,104 @@
+{
+  "name": "tiny-claude-town",
+  "displayName": "Tiny Claude Town",
+  "description": "Your Claude Code sessions as villagers in a pixel village, in a Town tab next to the terminal.",
+  "version": "0.1.0",
+  "publisher": "allicodev",
+  "license": "MIT",
+  "icon": "icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/allicodev/tiny-claude-town.git"
+  },
+  "engines": {
+    "vscode": "^1.93.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "keywords": [
+    "claude",
+    "claude code",
+    "pixel art",
+    "agents"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "viewsContainers": {
+      "panel": [
+        {
+          "id": "tinyClaudeTown",
+          "title": "Town",
+          "icon": "media-icon.svg"
+        }
+      ]
+    },
+    "views": {
+      "tinyClaudeTown": [
+        {
+          "type": "webview",
+          "id": "tinyClaudeTown.town",
+          "name": "Town"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "tinyClaudeTown.show",
+        "title": "Show the Town",
+        "category": "Tiny Claude Town"
+      },
+      {
+        "command": "tinyClaudeTown.newSession",
+        "title": "New Claude Session",
+        "category": "Tiny Claude Town"
+      },
+      {
+        "command": "tinyClaudeTown.checkForUpdates",
+        "title": "Check for Updates",
+        "category": "Tiny Claude Town"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "tinyClaudeTown.show",
+        "key": "ctrl+shift+alt+t",
+        "mac": "ctrl+cmd+t"
+      }
+    ],
+    "configuration": {
+      "title": "Tiny Claude Town",
+      "properties": {
+        "tinyClaudeTown.reportAllTerminals": {
+          "type": "boolean",
+          "default": true,
+          "description": "Let claude started by hand in any new terminal show in the village. Adds the town's hook socket to new terminals' environment and a small claude wrapper in front of PATH. Your Claude settings are not changed."
+        },
+        "tinyClaudeTown.checkForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "description": "Look for a new version when VS Code starts, and offer it. New versions come from this extension's GitHub releases; nothing is installed until you choose Update."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --external:node-pty --outfile=out/extension.js",
+    "check": "tsc --noEmit",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.93.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "~5.6.0"
+  },
+  "dependencies": {
+    "node-pty": "1.1.0"
+  }
+}

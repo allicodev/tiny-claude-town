@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Tiny Claude Town</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/boot.ts"></script>
+  </head>
+  <!-- The town as a VS Code webview (see vscode/). Same page as index.html. -->
+  <body>
+    <div id="app">
+      <aside id="stage">
+        <div id="panel-left" class="side-panel">
+          <div class="panel-head">
+            <span class="panel-title">Sessions</span>
+            <button id="panel-left-hide" title="Hide this panel">‹</button>
+          </div>
+        </div>
+        <div id="grip-left" class="panel-grip" title="Drag to resize the left panel"></div>
+        <div id="scene-wrap">
+          <canvas id="scene"></canvas>
+          <button id="panel-left-show" title="Show the left panel" hidden>›</button>
+          <button id="panel-right-show" title="Show the terminals" hidden>‹</button>
+        </div>
+        <div id="grip-right" class="panel-grip" title="Drag to resize the terminals"></div>
+        <div id="panel-right" class="side-panel"></div>
+      </aside>
+    </div>
+  </body>
+</html>

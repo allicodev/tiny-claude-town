@@ -5,7 +5,7 @@
 // browser (the Vite page without the app) there is no backend, so a small
 // made-up list is used instead and the menu says so.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke, IN_APP } from "./host.ts";
 import { MAX_PLOTS, type Kind, type Plan } from "./world.ts";
 
 export type Project = { id: string; path: string; sessions: number; bytes: number; lastActive: number };
@@ -19,7 +19,7 @@ export type Session = {
   lastActive: number;
 };
 
-export const IN_APP = "__TAURI_INTERNALS__" in window;
+export { IN_APP };
 
 const MB = 1024 * 1024;
 

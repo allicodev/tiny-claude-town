@@ -8,8 +8,8 @@
 
 import { FitAddon } from "@xterm/addon-fit";
 import { Terminal } from "@xterm/xterm";
-import { invoke } from "@tauri-apps/api/core";
-import { listen } from "@tauri-apps/api/event";
+import { invoke } from "./host.ts";
+import { HOST, listen } from "./host.ts";
 import { outsideWho, startPost, type Card, type HookEvent } from "./notify.ts";
 import { markSession } from "./panel.ts";
 import type { Scene, Task } from "./scene.ts";
@@ -27,11 +27,16 @@ type Tab = {
   title: string;
   task: Task;
   state: State;
+  /** The model the session in it uses, as Claude Code names it; null until known. */
+  model: string | null;
+  modelChip: HTMLElement;
   term: Terminal;
   fit: FitAddon;
   pane: HTMLElement;
   button: HTMLElement;
   doneTimer: number;
+  /** A terminal of VS Code's (see vsTerms), not drawn here. */
+  external: boolean;
   /** Output already written, as the backend counts it (see pty_replay). */
   after: number;
   /** While a reattached terminal is being redrawn: output that arrived meanwhile. */
@@ -52,11 +57,108 @@ const BUG_WORDS =
 const UPGRADE_WORDS =
   /\b(upgrad\w*|enhanc\w*|improv\w*|optimi[sz]\w*|refactor\w*|migrat\w*|performance|faster|speed ?up|redesign\w*|moderni[sz]\w*|clean ?up|polish\w*|rework\w*|rebuild\w*|revamp\w*|tidy\w*|bump)\b/i;
 
+/**
+ * A model id put shortly: "claude-opus-5-5" -> "Opus 5.5",
+ * "claude-sonnet-4-5-20250929" -> "Sonnet 4.5", "claude-3-5-haiku-20241022"
+ * -> "Haiku 3.5". Anything else is shown as it is.
+ */
+export function modelName(id: string): string {
+  const big = (w: string) => w.charAt(0).toUpperCase() + w.slice(1);
+  const wide = /\[1m\]$/i.test(id) ? " 1M" : "";
+  const bare = id.replace(/\[1m\]$/i, "");
+  let m = /^claude-([a-z]+)-(\d{1,2})(?:-(\d{1,2}))?(?:-\d{8})?$/.exec(bare);
+  if (m) return `${big(m[1])} ${m[2]}${m[3] ? `.${m[3]}` : ""}${wide}`;
+  m = /^claude-(\d{1,2})(?:-(\d{1,2}))?-([a-z]+)(?:-\d{8})?$/.exec(bare);
+  if (m) return `${big(m[3])} ${m[1]}${m[2] ? `.${m[2]}` : ""}${wide}`;
+  return id;
+}
+
 /** What a piece of text (a prompt, a session title) says the work is about. */
 export function taskOf(text: string): Task {
   if (BUG_WORDS.test(text)) return "bug";
   if (UPGRADE_WORDS.test(text)) return "upgrade";
   return "normal";
+}
+
+/** A web link in a terminal: opened in the browser, nothing else. */
+const isWebLink = (url: string) => /^https?:\/\/[^\s]+$/i.test(url) && url.length < 4096;
+
+/** Open a link from a terminal in the default browser. */
+export function openLink(url: string) {
+  if (!isWebLink(url)) return;
+  if (IN_APP) void invoke("open_link", { url }).catch(() => {});
+  else window.open(url, "_blank", "noopener");
+}
+
+const URL_RE = /https?:\/\/[^\s"'<>`]+/g;
+
+/**
+ * Make the web addresses a terminal prints clickable, also one that wraps
+ * onto the next rows. Links Claude Code marks itself (OSC 8) are handled by
+ * the terminal's linkHandler instead.
+ */
+export function linkAddresses(term: Terminal) {
+  term.registerLinkProvider({
+    provideLinks(y, callback) {
+      const buf = term.buffer.active;
+      // The whole logical line this row is part of.
+      let first = y - 1;
+      while (first > 0 && buf.getLine(first)?.isWrapped) first--;
+      let last = y - 1;
+      while (buf.getLine(last + 1)?.isWrapped) last++;
+      let text = "";
+      for (let row = first; row <= last; row++) text += buf.getLine(row)?.translateToString(row === last) ?? "";
+      const cols = term.cols;
+      const at = (i: number) => ({ x: (i % cols) + 1, y: first + Math.floor(i / cols) + 1 });
+      const links = [];
+      for (const m of text.matchAll(URL_RE)) {
+        // Trailing punctuation belongs to the sentence, not the address.
+        const url = m[0].replace(/[.,;:!?'")\]}>]+$/, "");
+        const start = at(m.index ?? 0);
+        const end = at((m.index ?? 0) + url.length - 1);
+        if (end.y < y || start.y > y) continue;
+        links.push({ range: { start, end }, text: url, decorations: { underline: true, pointerCursor: true }, activate: () => openLink(url) });
+      }
+      callback(links.length ? links : undefined);
+    },
+  });
+}
+
+/**
+ * A picture pasted into a terminal (Cmd+V). A terminal can only carry text,
+ * so Claude Code reads pictures from the clipboard itself when it gets
+ * Ctrl+V: that is what is sent. A small preview shows what went in.
+ */
+export function pastePictures(pane: HTMLElement, send: (data: string) => void) {
+  let shown: HTMLElement | null = null;
+  pane.addEventListener(
+    "paste",
+    (e) => {
+      const data = e.clipboardData;
+      if (!data || data.getData("text/plain")) return;
+      const item = [...data.items].find((i) => i.kind === "file" && i.type.startsWith("image/"));
+      const file = item?.getAsFile();
+      if (!file) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      send("\x16");
+      shown?.remove();
+      const url = URL.createObjectURL(file);
+      const card = el("div", "term-pasted");
+      const img = el("img", "");
+      img.src = url;
+      img.alt = "The pasted picture";
+      card.append(img, el("span", "", "Picture pasted"));
+      pane.append(card);
+      shown = card;
+      window.setTimeout(() => {
+        card.remove();
+        URL.revokeObjectURL(url);
+        if (shown === card) shown = null;
+      }, 4000);
+    },
+    true,
+  );
 }
 
 function decode(b64: string): Uint8Array {
@@ -65,6 +167,31 @@ function decode(b64: string): Uint8Array {
   for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
   return bytes;
 }
+
+/**
+ * In VS Code the town's terminals are its own, in the right-hand panel, as in
+ * the Mac app, where the extension can run them (it says so: "term_mode").
+ * Where it cannot, and for a `claude` started by hand in one of VS Code's
+ * terminals, a tab stands for a terminal of VS Code's: the extension opens
+ * it, and this side only keeps track of what it is doing. Such a tab holds a
+ * stand-in for the terminal widget, which shows and sends nothing.
+ */
+let vsTerms = false;
+const nothing = { dispose() {} };
+const headless = () =>
+  ({
+    cols: 120,
+    rows: 30,
+    open() {},
+    loadAddon() {},
+    focus() {},
+    write() {},
+    writeln() {},
+    dispose() {},
+    onData: () => nothing,
+    onResize: () => nothing,
+    attachCustomKeyEventHandler() {},
+  }) as unknown as Terminal;
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ""): HTMLElementTagNameMap[K] {
   const node = document.createElement(tag);
@@ -81,6 +208,16 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
   // takes up the terminals still running in the backend again, below. The
   // cards it had are gone, so any hook still waiting on one is let go.
   if (IN_APP) void invoke("hook_release_all");
+  // In VS Code: whether terminals open here or as VS Code's own (see vsTerms).
+  const mode =
+    HOST === "vscode"
+      ? invoke<string>("term_mode")
+          .catch(() => "vscode")
+          .then((m) => {
+            vsTerms = m !== "own";
+            document.body.classList.toggle("vs-terms", vsTerms);
+          })
+      : Promise.resolve();
   const tabs: Tab[] = [];
   let onChange: () => void = () => {};
   /** Put another project's village on show (from the menu), for a notifier card. */
@@ -129,9 +266,11 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
   };
 
   /** Pass a tab's state on to its villager and its card. */
+  const tip = (tab: Tab) =>
+    (tab.button.title = `${tab.title}\n${projectName(tab.project)} · ${STATE_NOTE[tab.state]}${tab.model ? `\nModel: ${tab.model}` : ""}`);
   const apply = (tab: Tab) => {
     tab.button.dataset.state = tab.state;
-    tab.button.title = `${tab.title}\n${projectName(tab.project)} · ${STATE_NOTE[tab.state]}`;
+    tip(tab);
     onChange();
     alerts();
     const owner = ownerOf(tab);
@@ -220,11 +359,15 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
    * Open a terminal: a new one (`claude` resuming `session`, or a plain shell),
    * or with `attach`, one still running in the backend from before a reload.
    */
-  const open = async (forProject: Project, session: string | null, title: string, attach?: { id: number; resumed: boolean }) => {
+  const open = async (forProject: Project, session: string | null, title: string, attach?: { id: number; resumed: boolean; external?: boolean }) => {
     const already = tabs.find((t) => session && t.session === session && t.project.id === forProject.id && t.state !== "ended");
-    if (already && !attach) return show(already);
+    if (already && !attach) {
+      if (already.external) void invoke("term_show", { id: already.id });
+      return show(already);
+    }
 
-    const term = new Terminal({
+    const external = vsTerms || !!attach?.external;
+    const term = external ? headless() : new Terminal({
       // A plain, readable terminal face: no pixel font here.
       fontFamily: 'Menlo, Monaco, "SF Mono", Consolas, monospace',
       fontSize: 12,
@@ -232,15 +375,29 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       macOptionIsMeta: true,
       scrollback: 3000,
       theme: { background: "#16141f", foreground: "#e8e3f5", cursor: "#e8845c", selectionBackground: "#4a4366" },
+      // Links Claude Code marks itself (OSC 8): only web links, opened in the browser.
+      linkHandler: { activate: (_e, uri) => openLink(uri) },
     });
-    const fit = new FitAddon();
+    if (!external) linkAddresses(term);
+    const fit = external ? ({ fit() {} } as unknown as FitAddon) : new FitAddon();
     term.loadAddon(fit);
     const pane = el("div", "term-pane");
     body.append(pane);
+    if (external) {
+      // Nothing to draw here: say where it is instead.
+      const note = el("div", "term-external", `This session runs in VS Code's terminal "${title}", below.`);
+      const go = el("button", "term-external-go", "Show that terminal");
+      go.addEventListener("click", () => void invoke("term_show", { id: tab.id }));
+      note.append(go);
+      pane.append(note);
+    }
     const button = el("div", "term-tab");
     const shut = el("button", "term-close", "×");
     shut.title = "Close this terminal (its Claude is stopped; the session can be resumed later)";
-    button.append(el("span", "term-dot"), el("span", "term-name", title), shut);
+    // The model the session uses, once it is known (see showModel).
+    const modelChip = el("span", "term-model");
+    modelChip.hidden = true;
+    button.append(el("span", "term-dot"), el("span", "term-name", title), modelChip, shut);
     strip.append(button);
     const tab: Tab = {
       id: attach?.id ?? 0,
@@ -250,11 +407,14 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       title,
       task: taskOf(title),
       state: "starting",
+      model: null,
+      modelChip,
       term,
       fit,
       pane,
       button,
       doneTimer: 0,
+      external,
       after: 0,
       pending: attach ? [] : null,
     };
@@ -281,6 +441,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       if (tab.id && tab.state !== "ended") void invoke("pty_write", { id: tab.id, data });
     };
     term.onData(write);
+    pastePictures(pane, write);
     // Keys the terminal widget would otherwise send like their plain versions.
     term.attachCustomKeyEventHandler((e) => {
       const only = (mod: "shiftKey" | "metaKey") => e[mod] && !["shiftKey", "metaKey", "ctrlKey", "altKey"].some((m) => m !== mod && e[m as keyof KeyboardEvent]);
@@ -309,11 +470,14 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       for (const p of tab.pending ?? []) if (p.end > tab.after) term.write(decode(p.data)), (tab.after = p.end);
       tab.pending = null;
       setState(tab, "open");
+      lookUpModel(tab);
       return;
     }
     try {
       tab.id = await invoke<number>("pty_spawn", { project: forProject.id, session, title, cols: term.cols, rows: term.rows });
       setState(tab, "open");
+      // A resumed session already has replies, so its model is known straight away.
+      lookUpModel(tab);
     } catch (err) {
       term.writeln(`Could not start Claude: ${err}`);
       setState(tab, "ended");
@@ -322,7 +486,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
 
   /** Take up the terminals still running in the backend (after a reload). */
   const reattach = async () => {
-    const running = await invoke<{ id: number; project: string; session: string | null; resumed: boolean; title: string }[]>("pty_list").catch(() => []);
+    const running = await invoke<{ id: number; project: string; session: string | null; resumed: boolean; title: string; external?: boolean }[]>("pty_list").catch(() => []);
     if (!running.length) return;
     const projects = await listProjects().catch(() => [] as Project[]);
     for (const t of running) {
@@ -332,7 +496,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
         void invoke("pty_kill", { id: t.id });
         continue;
       }
-      await open(p, t.session, t.title || "Shell", { id: t.id, resumed: t.resumed });
+      await open(p, t.session, t.title || "Shell", { id: t.id, resumed: t.resumed, external: t.external });
     }
     // The village on show (if any) takes its terminals back into view.
     if (project) {
@@ -340,6 +504,29 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       show(mine[0] ?? null);
       showPanel(mine.length > 0);
     }
+  };
+
+  /** Show the model on the tab (and in its tooltip), or nothing when it is not known. */
+  const showModel = (tab: Tab, model: string | null) => {
+    tab.model = model;
+    tab.modelChip.hidden = !model;
+    tab.modelChip.textContent = model ? modelName(model) : "";
+    tab.modelChip.title = model ? `Model: ${model}` : "";
+    tip(tab);
+  };
+  /**
+   * Read the model from the session's transcript: the one its latest reply
+   * came from. A switch with /model shows from the next reply on.
+   */
+  const lookUpModel = (tab: Tab) => {
+    const session = tab.session;
+    if (!IN_APP || !session) return;
+    void invoke<string | null>("session_model", { project: tab.project.id, session })
+      .then((model) => {
+        // Only if the tab still holds that session; a new one with no reply yet keeps what SessionStart said.
+        if (tab.session === session && model && model !== tab.model) showModel(tab, model);
+      })
+      .catch(() => {});
   };
 
   const onEvent = (e: ClaudeEvent) => {
@@ -351,6 +538,9 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     if (e.session && tab.session !== e.session) {
       const was = ownerOf(tab);
       tab.session = e.session;
+      // Another session in this terminal: its own model, once known.
+      if (tab.model) showModel(tab, null);
+      lookUpModel(tab);
       if (was >= 0 && ownerOf(tab) !== was) {
         scene.setSession(was, "idle");
         markSession(was, null);
@@ -377,8 +567,11 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       case "PermissionRequest":
         return setState(tab, "waiting");
       case "Stop":
+        lookUpModel(tab);
         return setState(tab, "done");
       case "SessionStart":
+        if (e.model) showModel(tab, e.model);
+        else lookUpModel(tab);
         return setState(tab, "open");
       case "SessionEnd":
         // Back at the shell prompt (or the resumed claude has quit).
@@ -390,6 +583,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
             villagers[owner].live = null;
           }
           tab.session = null;
+          showModel(tab, null);
         }
         return;
     }
@@ -412,6 +606,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
     if (!project || tab.project.id !== project.id) return;
     showPanel(true);
     show(tab);
+    if (tab.external) void invoke("term_show", { id: tab.id });
   };
   const post = IN_APP ? startPost((term, focus) => void goTo(term, focus), (p, s) => toNotes(p, s)) : null;
   post?.onCards((cards) => {
@@ -429,7 +624,7 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       tab.term.write(decode(payload.data));
     });
     // Only once output is being heard, so nothing falls between the replay and the events.
-    void hearing.then(reattach);
+    void hearing.then(() => mode).then(reattach);
     void listen<{ id: number; code: number | null }>("pty-exit", ({ payload }) => {
       const tab = tabs.find((t) => t.id === payload.id);
       if (!tab) return;
@@ -437,6 +632,15 @@ export function startTerminals(host: HTMLElement, scene: Scene, showPanel: (open
       setState(tab, "ended");
       post?.gone(tab.id);
     });
+    // VS Code: a terminal the town did not open (a claude started by hand in
+    // any terminal, or the "New Claude session" command) reports in. It joins
+    // the village on show, and its villager follows it.
+    if (HOST === "vscode") {
+      void listen<{ id: number; title: string; session: string | null }>("term-adopt", ({ payload }) => {
+        if (!project || tabs.some((t) => t.id === payload.id)) return;
+        void open(project, payload.session, payload.title || "Terminal", { id: payload.id, resumed: false, external: true });
+      });
+    }
     void listen<ClaudeEvent>("claude-event", ({ payload }) => {
       onEvent(payload);
       const tab = payload.outside ? undefined : tabs.find((t) => t.id === payload.term);

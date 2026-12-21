@@ -129,6 +129,33 @@ the kind of Mac it was built on (Apple silicon or Intel) and is signed only
 for local use, not notarised. On another Mac, the first launch needs
 right-click, Open (or System Settings, Privacy & Security, Open Anyway).
 
+## VS Code extension
+
+The same village also runs as a **Town** tab in VS Code's bottom panel, built
+from the open folder's sessions, with VS Code's own terminals and
+notifications. It lives in `vscode/`; see `vscode/README.md`.
+
+```sh
+npm run build:vscode     # the page (into vscode/media) and the extension
+npm run package:vscode   # the same, then vscode/tiny-claude-town-<version>.vsix
+```
+
+Install the `.vsix` with **Extensions: Install from VSIX…** or
+`code --install-extension vscode/tiny-claude-town-0.1.0.vsix`. To share it
+widely, publish it to the VS Code Marketplace (`npx vsce publish`) and Open
+VSX (`npx ovsx publish`) under a publisher account.
+
+**Updates:** every push to `main` builds the extension
+(`.github/workflows/vscode.yml`) and puts it on the repo's `vscode-latest`
+release as version `0.1.<run number>`. Installed copies check that release a
+little after VS Code starts and offer the update (Update, Later, Skip this
+version); nothing is installed until you choose Update, then a reload puts it
+to use. **Tiny Claude Town: Check for Updates** checks on demand, and the
+setting `tinyClaudeTown.checkForUpdates` turns the start-up check off. Put
+`[skip release]` in a commit message to push to `main` without a new version.
+The release is a pre-release, so the Mac app's own updates (from the latest
+release) are not affected.
+
 ## How it works
 
 - `src-tauri/src/lib.rs` starts each `claude` in its own pseudo-terminal and

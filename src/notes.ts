@@ -7,7 +7,7 @@
 // In the browser preview there is no backend: notes are kept in this
 // browser's storage instead.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./host.ts";
 import { IN_APP } from "./sessions.ts";
 
 export type Note = {

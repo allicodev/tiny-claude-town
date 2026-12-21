@@ -1,6 +1,6 @@
 // How much memory the app is using right now.
 
-import { invoke } from "@tauri-apps/api/core";
+import { invoke } from "./host.ts";
 import { IN_APP } from "./sessions.ts";
 
 /**

@@ -333,6 +333,19 @@ body.visual-only #scene-wrap {
   border-radius: 8px;
   background: var(--parchment);
   box-shadow: 0 4px 0 var(--wood-dark);
+  /* In a short window (VS Code's bottom panel) everything must stay in reach. */
+  overflow-y: auto;
+}
+
+/* Too short for the list to scroll by itself: the whole panel scrolls instead. */
+@media (max-height: 560px) {
+  .menu {
+    padding: 8px;
+  }
+  .menu-list {
+    flex-shrink: 0;
+    overflow-y: visible;
+  }
 }
 
 .menu-title {
@@ -3038,4 +3051,109 @@ body.right-hidden .scene-stats {
 #stage .agent-body {
   padding-top: 6px;
   border-top: 2px dotted #d9c49a;
+}
+
+/* ---------- In VS Code where the terminals are VS Code's own: no right panel ---------- */
+body.vs-terms #panel-right,
+body.vs-terms #grip-right,
+body.vs-terms #panel-right-show {
+  display: none;
+}
+
+/* A tab for a session in one of VS Code's terminals: where it is, instead of a terminal. */
+.term-external {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 16px;
+  color: #e8e3f5;
+  font: 12px Menlo, Monaco, monospace;
+  line-height: 1.5;
+}
+
+/* ---------- The model on a terminal tab ---------- */
+.term-model {
+  flex: none;
+  max-width: 90px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: #3a3454;
+  color: #d9d2f0;
+  font-size: 10px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.term-model[hidden] {
+  display: none;
+}
+
+.term-tab.on .term-model {
+  background: #4a4170;
+  color: #ffffff;
+}
+
+/* ---------- Hiding the village: just the repos and the terminals ---------- */
+.term-head .village-toggle {
+  flex: none;
+  margin-bottom: 4px;
+  padding: 3px 8px;
+  white-space: nowrap;
+}
+
+.term-head .village-toggle[aria-pressed="true"] {
+  background: #3a3454;
+  color: #ffffff;
+}
+
+body.village-hidden #scene-wrap,
+body.village-hidden #grip-right,
+body.village-hidden #panel-right-hide {
+  display: none;
+}
+
+/* The terminals take all the room the village had. */
+body.visual-only.village-hidden #panel-right {
+  display: flex;
+  flex: 1 1 auto;
+}
+
+/* Where the terminals are VS Code's own there is nothing to show instead of the village. */
+body.vs-terms .village-toggle {
+  display: none;
+}
+
+/* A picture pasted into a terminal: a small preview in its corner for a moment. */
+.term-pasted {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 6px;
+  background: #2c2740;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.45);
+  color: #d9d2f0;
+  font-size: 11px;
+  pointer-events: none;
+  animation: term-pasted 4s ease forwards;
+}
+
+.term-pasted img {
+  display: block;
+  max-width: 160px;
+  max-height: 110px;
+  border-radius: 3px;
+}
+
+@keyframes term-pasted {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
 }

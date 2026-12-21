@@ -180,6 +180,8 @@ fn slim(wrapped: &Value) -> Value {
         // The start of what was asked, so the village can tell a bug hunt from an upgrade.
         "prompt": text("prompt"),
         "kind": text("notification_type"),
+        // SessionStart may say which model the session starts on.
+        "model": text("model"),
     })
 }
 
@@ -1154,6 +1156,52 @@ fn session_stats(project: String, session: String) -> Result<SessionStats, Strin
         return Err("not a session".into());
     }
     count_session(&projects_dir()?.join(&project).join(format!("{session}.jsonl")))
+}
+
+/// The model a session's replies came from most recently, found near the end
+/// of its transcript (a switch with /model shows from the next reply on).
+/// Stand-in replies, whose model reads like "<synthetic>", are skipped.
+fn last_model(text: &str) -> Option<String> {
+    let needle = "\"model\":\"";
+    let mut end = text.len();
+    while let Some(at) = text[..end].rfind(needle) {
+        if let Some(model) = string_field(&text[at..], "model", false) {
+            if !model.is_empty() && !model.starts_with('<') {
+                return Some(model);
+            }
+        }
+        end = at;
+    }
+    None
+}
+
+/// Whether a link from a terminal may be opened: a web address, nothing else.
+fn web_link(url: &str) -> bool {
+    let lower = url.to_ascii_lowercase();
+    (lower.starts_with("https://") || lower.starts_with("http://"))
+        && url.len() < 4096
+        && !url.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
+/// Open a web link clicked in a terminal, in the default browser.
+#[tauri::command]
+fn open_link(url: String) -> Result<(), String> {
+    if !web_link(&url) {
+        return Err("only web links open".into());
+    }
+    // The address starts with http, so `open` can never take it for an option.
+    std::process::Command::new("open").arg(&url).spawn().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
+/// The model of one session of a listed project, or None before its first reply. Read-only.
+#[tauri::command(async)]
+fn session_model(project: String, session: String) -> Result<Option<String>, String> {
+    if !plain_name(&project) || !session_name(&session) {
+        return Err("not a session".into());
+    }
+    let file = projects_dir()?.join(&project).join(format!("{session}.jsonl"));
+    Ok(last_model(&read_part(&file, 512 * 1024, true)))
 }
 
 /// How much memory the app is using, in bytes: this process plus the WebKit
@@ -2400,6 +2448,8 @@ pub fn run() {
             list_sessions,
             village_seed,
             session_stats,
+            session_model,
+            open_link,
             app_memory,
             check_ready,
             hook_reply,
@@ -2587,6 +2637,15 @@ mod tests {
         assert_eq!(stats.tools, vec![("Edit".to_string(), 2), ("Bash".to_string(), 1)]);
         assert_eq!(stats.days, vec![("2026-01-02".to_string(), 2), ("2026-01-03".to_string(), 1)]);
         assert_eq!(stats.models, vec!["m-1".to_string()]);
+        let tail = r#"{"message":{"model":"claude-opus-5-5"}}
+{"message":{"model":"claude-fable-5-2","content":"he said \"model\":\"x\""}}
+{"message":{"model":"<synthetic>"}}"#;
+        assert_eq!(last_model(tail).as_deref(), Some("claude-fable-5-2"));
+        assert_eq!(last_model("{}"), None);
+        assert!(web_link("https://example.com/a?b=c"));
+        assert!(!web_link("file:///etc/passwd"));
+        assert!(!web_link("-a Calculator"));
+        assert!(!web_link("https://a b"));
         assert!(session_stats("../x".into(), "y".into()).is_err());
     }
 

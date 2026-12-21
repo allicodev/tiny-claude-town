@@ -9,7 +9,9 @@
     "preview": "vite preview",
     "tauri": "tauri",
     "build:app": "node scripts/build-app.mjs",
-    "build:clean": "node scripts/clean-build.mjs && npm run build:app"
+    "build:clean": "node scripts/clean-build.mjs && npm run build:app",
+    "build:vscode": "vite build --config vite.vscode.config.ts && npm --prefix vscode run build",
+    "package:vscode": "npm run build:vscode && npm --prefix vscode run package"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
